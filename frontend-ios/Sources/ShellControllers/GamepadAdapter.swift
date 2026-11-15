@@ -174,12 +174,15 @@ public struct ConnectedController: Equatable, Sendable {
 
     private func publish() {
         let pads = GCController.controllers()
+        for (index, pad) in pads.enumerated() {
+            pad.playerIndex = GCControllerPlayerIndex(rawValue: index) ?? .indexUnset
+        }
         onControllersChange(pads.enumerated().map { index, pad in
             let battery = pad.battery
             let level = battery.map { Int(($0.batteryLevel * 100).rounded()) }
             return ConnectedController(id: Self.id(of: pad), name: pad.vendorName ?? pad.productCategory,
                                        player: index + 1, family: ControllerFamily(productCategory: pad.productCategory),
-                                       batteryPercent: battery?.batteryState == .unknown ? nil : level,
+                                       batteryPercent: (battery?.batteryState == .unknown || (battery?.batteryLevel ?? 0) <= 0) ? nil : level,
                                        charging: battery?.batteryState == .charging)
         })
     }
