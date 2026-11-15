@@ -63,7 +63,7 @@ for p in paths:
     name, exe, tid = m.get('framework'), m.get('framework_executable'), m.get('title_id', '')
     if os.path.basename(p) != name: sys.exit(f'[RED] {p}: the manifest names {name}')
     if not os.path.isfile(os.path.join(p, exe or '-')): sys.exit(f'[RED] {p}: no executable {exe} (build_ipa.sh DM_FRAMEWORK_ONLY builds it)')
-    if m.get('loader') != 'FH': sys.exit(f'[RED] {p}: built without a host in the framework (loader {m.get("loader")!r}). Rebuild this game for the shared app.')
+    if m.get('loader') not in ('FR', 'FH'): sys.exit(f'[RED] {p}: unsupported loader {m.get("loader")!r}. Rebuild this game for the shared app.')
     if tid in seen: sys.exit(f'[RED] {p}: title ID {tid} is already in the shell ({seen[tid]})')
     seen[tid] = p; rows.append((tid, p, m.get('name', '')))
 with open(out, 'w', encoding='utf-8') as f:
