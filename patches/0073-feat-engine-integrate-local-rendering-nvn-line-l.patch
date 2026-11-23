@@ -7,6 +7,9 @@ Subject: [PATCH] feat(engine): integrate local rendering, NVN line loops and
 Upstream-Status: pending
 Reason: add line loop primitive and multisample texture fixes in nvn_mtl, shadow sampler fallbacks and queries in hle_gl, spirv-opt and sampler array offsets in gl_shaders, motion sensor accuracy and joycon split fixes in hle_hid, profile teardown resets in hle_lifecycle, and register Unravel Two game profile
 Issue: none
+Upstream-Status: pending
+Reason: add line loop primitive and multisample texture fixes in nvn_mtl, shadow sampler fallbacks and queries in hle_gl, spirv-opt and sampler array offsets in gl_shaders, motion sensor accuracy and joycon split fixes in hle_hid, profile teardown resets in hle_lifecycle, and register Unravel Two game profile
+Issue: none
 ---
  dm/games/0100E5D00CC0C000/bf_want.tsv         |    1 +
  dm/games/0100E5D00CC0C000/game.tsv            |   35 +
@@ -17,7 +20,7 @@ Issue: none
  .../shader_map.tsv.conflicts.tsv              |    2 +
  dm/games/0100E5D00CC0C000/shader_pairs.tsv    |  877 ++++++
  dm/games/0400486024DEC000/game.tsv            |    2 +
- dm/gfx/gl/hle_gl.m                            |  162 +-
+ dm/gfx/gl/hle_gl.m                            |  149 +-
  dm/gfx/nvn/nvn_mtl.m                          |   33 +-
  dm/gfx/nvn/nvn_primitive.h                    |   26 +-
  dm/gfx/tools/gl_shaders.py                    |   15 +-
@@ -31,7 +34,7 @@ Issue: none
  dm/ios/project-framework.yml                  |    6 +-
  dm/tools/nso_syms.py                          |    8 +-
  dm/tools/patch_nso.py                         |   25 +-
- 23 files changed, 4234 insertions(+), 56 deletions(-)
+ 23 files changed, 4221 insertions(+), 56 deletions(-)
  create mode 100644 dm/games/0100E5D00CC0C000/bf_want.tsv
  create mode 100644 dm/games/0100E5D00CC0C000/game.tsv
  create mode 100644 dm/games/0100E5D00CC0C000/pso_manifest.tsv
@@ -4049,7 +4052,7 @@ index 45ccc5e..c596306 100644
 +# Project Owl compares oe::GetDesiredLanguage() against region-qualified BCP-47 tags (zh-CN, zh-TW, fr-FR, ...) rather than nn::settings::operator==
 +game_env	DM_OE_LANG_REGION=1
 diff --git a/dm/gfx/gl/hle_gl.m b/dm/gfx/gl/hle_gl.m
-index 769ad39..6e46744 100644
+index 11eb34d..b62f0c9 100644
 --- a/dm/gfx/gl/hle_gl.m
 +++ b/dm/gfx/gl/hle_gl.m
 @@ -151,8 +151,8 @@
@@ -4078,12 +4081,11 @@ index 769ad39..6e46744 100644
      }
      int cap = 0;
      if (f) {
-@@ -284,7 +288,15 @@ static void sh_load(void) {
+@@ -284,7 +288,14 @@ static void sh_load(void) {
          free(tbuf);
      }
      qsort(g_sh, (size_t)g_nsh, sizeof *g_sh, sh_cmp);
 -    if (d && *d) snprintf(p, sizeof p, "%s/gl/gl_shaders.metallib", d);
-+    NSError *err = nil;
 +    if (d && *d) {
 +        snprintf(p, sizeof p, "%s/gl/gl_shaders.metallib", d);
 +        if (access(p, F_OK)) snprintf(p, sizeof p, "%s/dm/gl_shaders.metallib", d);
@@ -4095,7 +4097,7 @@ index 769ad39..6e46744 100644
      if (d && *d && !access(p, F_OK)) {
          g_lib = sh_library(p);
      } else {
-@@ -328,8 +340,26 @@ static void dev_init_once(void) {
+@@ -328,8 +339,26 @@ static void dev_init_once(void) {
          [g_tex3d0 replaceRegion:MTLRegionMake3D(0, 0, 0, 1, 1, 1) mipmapLevel:0 slice:0 withBytes:&black bytesPerRow:4 bytesPerImage:4];
          td.textureType = MTLTextureType2DArray; g_arr0 = [g_dev newTextureWithDescriptor:td];
          [g_arr0 replaceRegion:MTLRegionMake2D(0, 0, 1, 1) mipmapLevel:0 slice:0 withBytes:&black bytesPerRow:4 bytesPerImage:0];
@@ -4122,7 +4124,7 @@ index 769ad39..6e46744 100644
          NSError *err = nil;
          g_util = host_msl_lib(g_dev, nil, "gl_util", &err);   // dm/gfx/msl/gl_util.metal: a quad that clears what a scissored or masked glClear covers (a render pass can only clear its attachments whole)
          if (!g_util) GLOG("[RED] the layer's own shaders do not compile: %s", err.localizedDescription.UTF8String);
-@@ -531,9 +561,10 @@ static int sp_check(GLuint n, int prog, const char *fn) {
+@@ -531,9 +560,10 @@ static int sp_check(GLuint n, int prog, const char *fn) {
      int unpack_align, unpack_row, pack_align, unpack_swap;
      uint32_t palette[256]; int npalette, color_table, index_shift, index_offset;
      int swap_interval;
@@ -4134,7 +4136,7 @@ index 769ad39..6e46744 100644
         .va = {{0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1},
                {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}}};
  static vao_t *cur_vao(void) { return S.vao && S.vao < g_nvaos && g_vaos[S.vao] ? g_vaos[S.vao] : &g_vao0; }
-@@ -1255,10 +1286,15 @@ static void enc_state(void) {
+@@ -1255,10 +1285,15 @@ static void enc_state(void) {
          sc[0] = x0 < (int)P.w ? x0 : (int)P.w; sc[1] = y0 < (int)P.h ? y0 : (int)P.h; sc[2] = x1 > sc[0] ? x1 - sc[0] : 0; sc[3] = y1 > sc[1] ? y1 - sc[1] : 0;
      }
      if (memcmp(sc, E.sc, sizeof sc)) { memcpy(E.sc, sc, sizeof sc); [e setScissorRect:(MTLScissorRect){sc[0], sc[1], sc[2], sc[3]}]; }
@@ -4152,7 +4154,7 @@ index 769ad39..6e46744 100644
      if (E.wind != wind) { E.wind = wind; [e setFrontFacingWinding:(MTLWinding)wind]; }
      if (E.fill != S.lines) { E.fill = S.lines; [e setTriangleFillMode:S.lines ? MTLTriangleFillModeLines : MTLTriangleFillModeFill]; }
      int off = S.lines ? S.poffset_line : S.poffset;   // GL offsets a polygon by the offset enable of the mode it is drawn in
-@@ -1325,7 +1361,16 @@ static void bind_uniforms_textures(prog_t *p) {
+@@ -1325,7 +1360,16 @@ static void bind_uniforms_textures(prog_t *p) {
          tex_t *t = tex_of(*unit_slot(unit, target));
          id<MTLTexture> tx = nil; id<MTLSamplerState> sm = g_samp0;
          if (t && (t->made || tex_make(t, 0)) && t->tex) { tx = t->tex; sm = tex_sampler(t, S.units[unit].samp); t->use = g_serial; }
@@ -4161,7 +4163,7 @@ index 769ad39..6e46744 100644
 +            if (!tx || (tx.pixelFormat != MTLPixelFormatDepth32Float && tx.pixelFormat != MTLPixelFormatDepth16Unorm && tx.pixelFormat != MTLPixelFormatDepth32Float_Stencil8)) {
 +                tx = g_depth0;
 +                sm = g_samp_shadow0;
-+            } else if (!t || !t->cmp) {
++            } else if (!t || !t->sp.cmode) {
 +                sm = g_samp_shadow0;
 +            }
 +        } else {
@@ -4170,7 +4172,7 @@ index 769ad39..6e46744 100644
          static int dl = -1; if (dl < 0) dl = getenv("DM_GL_DRAWLOG") != NULL;
          if (dl && tx == g_tex0 && t == NULL) {   // a sampler with no texture: the layer draws the 1x1 black placeholder
              static uint32_t seen_p[64]; static int seen_u[64], nseen;
-@@ -1493,7 +1538,12 @@ static void draw_elements_base(GLenum mode, GLsizei count, GLenum type, const vo
+@@ -1493,7 +1537,12 @@ static void draw_elements_base(GLenum mode, GLsizei count, GLenum type, const vo
          if (!src || (eb && io + (size_t)count * isz > eb->size)) { RED1("glDrawElements: indices outside their buffer"); return; }
          g_dl_mode = mode; g_dl_n = count; g_dl_inst = inst; g_dl_elems = 1; g_dl_first = base; g_dl_idx = src; g_dl_isz = isz; g_dl_spanned = 0;   // draw_span reads them
          if (!draw_setup()) return;
@@ -4184,7 +4186,7 @@ index 769ad39..6e46744 100644
              eb->use = g_serial;
              [g_enc drawIndexedPrimitives:pt indexCount:count indexType:isz == 4 ? MTLIndexTypeUInt32 : MTLIndexTypeUInt16 indexBuffer:eb->mb indexBufferOffset:io
                             instanceCount:inst baseVertex:base baseInstance:baseinst];
-@@ -1501,10 +1551,34 @@ static void draw_elements_base(GLenum mode, GLsizei count, GLenum type, const vo
+@@ -1501,10 +1550,34 @@ static void draw_elements_base(GLenum mode, GLsizei count, GLenum type, const vo
          }
          // client indices, 8-bit indices, an unaligned offset or a converted mode: 32-bit indices in transient memory
          size_t off; id<MTLBuffer> b = arena_alloc((size_t)count * 4 * (conv ? 6 : 1) + 16, &off);
@@ -4223,7 +4225,7 @@ index 769ad39..6e46744 100644
          if (n) [g_enc drawIndexedPrimitives:pt indexCount:n indexType:MTLIndexTypeUInt32 indexBuffer:b indexBufferOffset:off instanceCount:inst baseVertex:base baseInstance:baseinst];
      }
  }
-@@ -1684,7 +1758,8 @@ static void cap_set(GLenum cap, int on) {
+@@ -1684,7 +1757,8 @@ static void cap_set(GLenum cap, int on) {
      if (cap == GL_ALPHA_TEST) { F.atest = (uint8_t)on; return; }
      if ((cap == GL_LIGHTING || cap == GL_FOG) && !on) return;
      if (cap == GL_FRAMEBUFFER_SRGB) { if (on && !S.srgb) RED1("GL_FRAMEBUFFER_SRGB: writes into sRGB attachments are not converted"); S.srgb = on; return; }
@@ -4233,7 +4235,7 @@ index 769ad39..6e46744 100644
          || cap == 0x864f /* DEPTH_CLAMP: Metal clamps to the depth range already */
          || cap == 0x92e0 /* DEBUG_OUTPUT */ || cap == 0x8242 /* DEBUG_OUTPUT_SYNCHRONOUS */) return;
      static GLenum seen[32]; static int n;
-@@ -1746,6 +1821,7 @@ static void st_func(int faces, GLenum f, GLint ref, GLuint mask) {
+@@ -1746,6 +1820,7 @@ static void st_func(int faces, GLenum f, GLint ref, GLuint mask) {
  GL(glStencilOpSeparateATI, void, GLenum face, GLenum sf, GLenum zf, GLenum zp) { st_op(st_faces(face, __func__), sf, zf, zp); }
  GL(glStencilFuncSeparateATI, void, GLenum ff, GLenum bf, GLint ref, GLuint mask) { st_func(1, ff, ref, mask); st_func(2, bf, ref, mask); }
  GL(glPolygonOffset, void, GLfloat f, GLfloat u) { S.pfactor = f; S.punits = u; }
@@ -4241,22 +4243,19 @@ index 769ad39..6e46744 100644
  GL(glViewport, void, GLint x, GLint y, GLsizei w, GLsizei h) { S.vp[0] = x; S.vp[1] = y; S.vp[2] = w; S.vp[3] = h; }
  GL(glScissor, void, GLint x, GLint y, GLsizei w, GLsizei h) { S.sc[0] = x; S.sc[1] = y; S.sc[2] = w; S.sc[3] = h; }
  GL(glPixelStorei, void, GLenum p, GLint v) {
-@@ -1927,6 +2003,14 @@ static int query_active(const gl_query_t *q) {
+@@ -1927,6 +2002,11 @@ static int query_active(const gl_query_t *q) {
          case 0x8a34: *v = 256; return;   // UNIFORM_BUFFER_OFFSET_ALIGNMENT, as NVIDIA's driver reports it
          case GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS: *v = NUNITS; return;
          case GL_MAX_VERTEX_UNIFORM_VECTORS: case GL_MAX_FRAGMENT_UNIFORM_VECTORS: *v = 1024; return;
 +        case 0x80e8: case 0x80e9: *v = 1048576; return;   // GL_MAX_ELEMENTS_VERTICES / GL_MAX_ELEMENTS_INDICES
 +        case 0x8a2b: case 0x8a2c: case 0x8a2d: *v = 14; return;   // GL_MAX_{VERTEX,GEOMETRY,FRAGMENT}_UNIFORM_BLOCKS
 +        case 0x8a2e: *v = 48; return;   // GL_MAX_COMBINED_UNIFORM_BLOCKS
-+        case 0x8a2f: *v = 36; return;   // GL_MAX_UNIFORM_BUFFER_BINDINGS
-+        case 0x8a30: *v = 65536; return;   // GL_MAX_UNIFORM_BLOCK_SIZE (Grand Mountain Adventure GLHardwareInfo.cpp)
-+        case 0x8a34: *v = 256; return;   // GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT
 +        case 0x8904: *v = -8; return;   // GL_MIN_PROGRAM_TEXEL_OFFSET
 +        case 0x8905: *v = 7; return;   // GL_MAX_PROGRAM_TEXEL_OFFSET (Grand Mountain Adventure GLHardwareInfo.cpp)
          case GL_MAX_VARYING_VECTORS: *v = 31; return;
          case GL_MAX_SAMPLES: *v = 8; return;
          case GL_MAX_SAMPLE_MASK_WORDS: *v = 1; return;
-@@ -2323,6 +2407,33 @@ static int sub_cv(int f, GLenum format, GLenum type) {
+@@ -2323,6 +2403,33 @@ static int sub_cv(int f, GLenum format, GLenum type) {
      return type == GL_UNSIGNED_SHORT_5_6_5 ? CV_565 : type == GL_UNSIGNED_SHORT_4_4_4_4 ? CV_4444 : type == GL_UNSIGNED_SHORT_5_5_5_1 ? CV_5551 :
             format == GL_RGB ? CV_RGB8 : format == GL_COLOR_INDEX ? CV_INDEX : CV_COPY;
  }
@@ -4268,14 +4267,14 @@ index 769ad39..6e46744 100644
 +            *params = 1; return;
 +        case 0x82df: /* GL_TEXTURE_IMMUTABLE_LEVELS */
 +            *params = t ? (t->slevels ? t->slevels : 1) : 1; return;
-+        case GL_TEXTURE_MAG_FILTER: *params = t ? t->magf : 0x2601; return;
-+        case GL_TEXTURE_MIN_FILTER: *params = t ? t->minf : 0x2601; return;
-+        case GL_TEXTURE_WRAP_S: *params = t ? t->ws : GL_CLAMP_TO_EDGE; return;
-+        case GL_TEXTURE_WRAP_T: *params = t ? t->wt : GL_CLAMP_TO_EDGE; return;
-+        case GL_TEXTURE_WRAP_R: *params = t ? t->wr : GL_CLAMP_TO_EDGE; return;
++        case GL_TEXTURE_MAG_FILTER: *params = t ? t->sp.magf : 0x2601; return;
++        case GL_TEXTURE_MIN_FILTER: *params = t ? t->sp.minf : 0x2601; return;
++        case GL_TEXTURE_WRAP_S: *params = t ? t->sp.ws : GL_CLAMP_TO_EDGE; return;
++        case GL_TEXTURE_WRAP_T: *params = t ? t->sp.wt : GL_CLAMP_TO_EDGE; return;
++        case GL_TEXTURE_WRAP_R: *params = t ? t->sp.wr : GL_CLAMP_TO_EDGE; return;
 +        case GL_TEXTURE_MAX_LEVEL: *params = t ? t->maxlv : 1000; return;
-+        case GL_TEXTURE_COMPARE_MODE: *params = (t && t->cmp) ? 0x884e : 0; return;
-+        case GL_TEXTURE_COMPARE_FUNC: *params = t ? t->cmp : 0x0203; return;
++        case GL_TEXTURE_COMPARE_MODE: *params = (t && t->sp.cmode) ? 0x884e : 0; return;
++        case GL_TEXTURE_COMPARE_FUNC: *params = t ? t->sp.cfunc : 0x0203; return;
 +        default:
 +            OLOG("glGetTexParameteriv(%#x, %#x) fallback 0", target, pname);
 +            *params = 0; return;
@@ -4290,7 +4289,7 @@ index 769ad39..6e46744 100644
  // glTexImage2D and glTexSubImage2D take nine arguments, the last on the stack, which the big-stack entry does not carry: they pack them here, on the game's stack, and enter there
  typedef struct { GLenum target; GLint level, ifmt, x, y; GLsizei w, h; GLenum format, type; const void *pixels; GLsizei size; int sub, compressed; } teximg_args;
  static void teximg_impl(const teximg_args *a) __attribute__((used));
-@@ -3052,6 +3163,11 @@ static void shader_release(GLuint *slot) {   // a program lets go of the shader
+@@ -3049,6 +3156,11 @@ static void shader_release(GLuint *slot) {   // a program lets go of the shader
  }
  GL(glReleaseShaderCompiler, void, void) {}
  GL(glIsShader, uint32_t, GLuint sh) { return shader_of(sh) != NULL; }
@@ -4302,7 +4301,7 @@ index 769ad39..6e46744 100644
  // One shader per stage: attaching another replaces it (GLES refuses a second one; the shader tables have one stage each), said once: desktop GL would link both. The same
  // shader again is GL_INVALID_OPERATION, and nothing changes, its count included
  GL(glAttachShader, void, GLuint pr, GLuint sh) {
-@@ -3173,6 +3289,7 @@ static void prog_clear(prog_t *p) {
+@@ -3170,6 +3282,7 @@ static void prog_clear(prog_t *p) {
              return;
          }
          case GL_DELETE_STATUS: *v = x->deleted; return;
@@ -4310,23 +4309,7 @@ index 769ad39..6e46744 100644
      }
      RED1("glGetProgramiv(%#x) not implemented", p); *v = 0;
  }
-@@ -3227,6 +3344,15 @@ static void prog_free(GLuint pr) {   // the program goes, and its attachments wi
-     if (count) *count = u->count ? u->count : 1;
-     if (type) *type = g_tenums[u->type];
- }
-+GL(glGetActiveAttrib, void, GLuint pr, GLuint index, GLsizei size, GLsizei *len, GLint *count, GLenum *type, GLchar *name) {
-+    prog_t *p = prog_of(pr);
-+    if (!p || !p->linked || !p->si[0] || index >= (GLuint)p->si[0]->na) { if (len) *len = 0; if (name && size > 0) name[0] = 0; return; }
-+    const shattr *a = &p->si[0]->a[index];
-+    if (name && size > 0) strlcpy(name, a->name, (size_t)size);
-+    if (len) *len = name && size > 0 ? (GLsizei)umin((uint32_t)strlen(a->name), (uint32_t)size - 1) : 0;
-+    if (count) *count = 1;
-+    if (type) *type = a->type < sizeof(g_tenums) / sizeof(g_tenums[0]) ? g_tenums[a->type] : GL_FLOAT_VEC4;
-+}
- GL(glGetShaderPrecisionFormat, void, GLenum stage, GLenum prec, GLint *range, GLint *precision) {   // every precision is a 32-bit float or int
-     (void)stage; int fl = prec <= 0x8df2;   // LOW / MEDIUM / HIGH_FLOAT, then the INTs
-     if (range) { range[0] = fl ? 127 : 31; range[1] = fl ? 127 : 30; }
-@@ -3590,7 +3716,7 @@ uint64_t gl_stub_c(uint64_t k, uint64_t x0, uint64_t x1, uint64_t x2) {
+@@ -3587,7 +3700,7 @@ uint64_t gl_stub_c(uint64_t k, uint64_t x0, uint64_t x1, uint64_t x2) {
          ".p2align 3\n.globl _gl_stubs\n.private_extern _gl_stubs\n_gl_stubs:\n.set gl_stub_k, 0\n.rept 4096\n    mov x9, #gl_stub_k\n    b gl_stub_entry\n.set gl_stub_k, gl_stub_k + 1\n.endr\n");
  extern const char gl_stubs[];   // 8 bytes a stub
  static void *gl_stub(const char *name) {
@@ -4335,7 +4318,7 @@ index 769ad39..6e46744 100644
      if (!on || g_nstub == NSTUB) return NULL;
      g_stub_name[g_nstub] = strdup(name);   // a copy: a loader may put each name together in one buffer (Fate/hollow ataraxia REMASTERED), which the next name overwrites
      return (void *)(gl_stubs + 8 * g_nstub++);
-@@ -3694,7 +3820,7 @@ void dm_gl_teardown(void) { @autoreleasepool {
+@@ -3691,7 +3804,7 @@ void dm_gl_teardown(void) { @autoreleasepool {
  
      g_lib = nil; g_util = nil;
      dm_msl_trailer_teardown();
