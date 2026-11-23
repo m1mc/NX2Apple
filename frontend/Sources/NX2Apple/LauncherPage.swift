@@ -201,21 +201,6 @@ enum LibrarySort: String, CaseIterable, Identifiable {
             return order == .orderedSame ? left.game.titleID < right.game.titleID : order == .orderedAscending
         }.map(\.game)
     }
-                case let (l?, r?): return l > r
-                case (_?, nil): return true
-                default: return false
-                }
-            } else if self == .recent {
-                let ra = Self.curatedRank[left.titleID.uppercased()]
-                let rb = Self.curatedRank[right.titleID.uppercased()]
-                if let ra, let rb, ra != rb { return ra < rb }
-                if ra != nil && rb == nil { return true }
-                if ra == nil && rb != nil { return false }
-            }
-            let order = left.name.localizedStandardCompare(right.name)
-            return order == .orderedSame ? left.game.titleID < right.game.titleID : order == .orderedAscending
-        }.map(\.game)
-    }
 
     static func load(_ defaults: UserDefaults = .standard) -> LibrarySort {
         LibrarySort(rawValue: defaults.string(forKey: "librarySort") ?? "") ?? .recent
