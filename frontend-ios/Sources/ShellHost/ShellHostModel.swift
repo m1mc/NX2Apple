@@ -679,8 +679,35 @@ public struct ShellHostConfig: Sendable {
 
     private enum CloudSaves { case off, own(URL), stale, shell(URL), none }
 
+    private var cachedCloudRootURL: URL?
+
+    private func findAnyCloudRoot() -> URL? {
+        if let cached = cachedCloudRootURL { return cached }
+        if case .url(let url) = shellCloud.resolve() {
+            let root: URL
+            if url.lastPathComponent == "NX2Apple" { root = url }
+            else if url.deletingLastPathComponent().lastPathComponent == "NX2Apple" { root = url.deletingLastPathComponent() }
+            else { root = url }
+            cachedCloudRootURL = root
+            return root
+        }
+        for entry in entries {
+            if case .url(let url) = cloudStore(entry.id).resolve() {
+                let root: URL?
+                if url.lastPathComponent == "NX2Apple" { root = url }
+                else if url.deletingLastPathComponent().lastPathComponent == "NX2Apple" { root = url.deletingLastPathComponent() }
+                else { root = nil }
+                if let root {
+                    cachedCloudRootURL = root
+                    return root
+                }
+            }
+        }
+        return nil
+    }
+
     /// Where the game's cloud saves go: off when the player turned them off for the game, then the game's own folder,
-    /// then the shell settings' folder.
+    /// then the shell settings' folder, or automatically derived under the discovered NX2Apple cloud root.
     private func cloudSaves(_ id: String) -> CloudSaves {
         if config.defaults(id).bool(forKey: GameDefaults.cloudSavesOffKey) { return .off }
         switch cloudStore(id).resolve() {
@@ -688,6 +715,15 @@ public struct ShellHostConfig: Sendable {
         case .stale: return .stale
         case .none:
             if case .url(let url) = shellCloud.resolve() { return .shell(url) }
+            if let root = findAnyCloudRoot(), let entry = entry(id) {
+                let folderName = CloudSaveSyncCheck.folderName(forTitle: entry.title, titleID: id)
+                let targetURL = root.appendingPathComponent(folderName, isDirectory: true)
+                try? FileManager.default.createDirectory(at: targetURL, withIntermediateDirectories: true)
+                if cloudStore(id).store(targetURL) {
+                    return .own(targetURL)
+                }
+                return .shell(targetURL)
+            }
             return .none
         }
     }
@@ -1649,15 +1685,29 @@ public struct ShellHostConfig: Sendable {
             let updatedState = details.first(where: { $0.id == id })?.game.state
             return .failed(updatedState.map { unplayableDeepLinkMessage(for: $0, title: latestEntry.title) })
         }
+        let cloudFolderName = CloudSaveSyncCheck.folderName(forTitle: entry.title, titleID: id)
         var cloud: URL?
+        var isPerGameCloud = false
         switch cloudSaves(id) {
-        case .own(let url), .shell(let url): cloud = url
-        case .off, .stale, .none: break
+        case .own(let url): cloud = url; isPerGameCloud = true
+        case .shell(let url):
+            cloud = url
+            if url.lastPathComponent == cloudFolderName { isPerGameCloud = true }
+        case .off, .none: break
+        case .stale: break
         }
+        let cloudDirect: Bool = {
+            guard isPerGameCloud, let cloud else { return false }
+            return isPerGameCloud
+                || cloud.lastPathComponent == cloudFolderName
+                || FileManager.default.fileExists(atPath: cloud.appendingPathComponent("save.dmsync").path)
+                || FileManager.default.fileExists(atPath: cloud.appendingPathComponent(".save.dmsync.icloud").path)
+        }()
         var game = LaunchableGame(
             titleID: id, name: entry.title, manifest: manifest, directory: entry.directory, frameworkURL: framework, dataURL: dataURL,
             romfsURL: resolved.romfsURL, appFolder: gameAppFolder, environment: launchEnvironment(profile: profile, id: id),
-            cloudSavesURL: cloud, shellEnvironment: shellSettings.gameDefaults,
+            cloudSavesURL: cloud, cloudSavesFolderName: cloudFolderName, cloudSavesDirect: cloudDirect,
+            shellEnvironment: shellSettings.gameDefaults,
             shellFallbackKeys: launchShellFallbackKeys(profile: profile, id: id),
             fallbackBundledFrameworkURL: latestEntry.fallbackBundledFrameworkURL)
         if case .trailer = shaderSource {
@@ -1666,7 +1716,8 @@ public struct ShellHostConfig: Sendable {
 
         if let cloudFolder = cloud {
             let report = await Task.detached(priority: .userInitiated) {
-                CloudSaveSyncCheck.inspect(cloudFolder: cloudFolder, titleID: id, appFolder: gameAppFolder)
+                CloudSaveSyncCheck.inspect(cloudFolder: cloudFolder, titleID: id, appFolder: gameAppFolder,
+                                           folderName: cloudFolderName, isPerGame: isPerGameCloud)
             }.value
             guard cloudCheckGeneration == checkGeneration, self.entry(id)?.manifest == manifest else { return .failed(nil) }
             if report.outcome.requiresPrompt {

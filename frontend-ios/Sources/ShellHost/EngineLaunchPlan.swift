@@ -137,7 +137,11 @@ public struct EngineLaunchPlan: Equatable, Sendable {
         if isDirectory(dataAOC) { env["DM_AOC_DIR"] = dataAOC.path } else if isDirectory(ownAOC) { env["DM_AOC_DIR"] = ownAOC.path }
         env["DM_CHEATS"] = gdir.appendingPathComponent("cheats", isDirectory: true).path
         env["DM_FONT_DIR"] = appResources.appendingPathComponent("dm/font", isDirectory: true).path
-        if let cloud = game.cloudSavesURL { env["DM_SAVE_SYNC"] = cloud.path }
+        if let cloud = game.cloudSavesURL {
+            env["DM_SAVE_SYNC"] = cloud.path
+            if let name = game.cloudSavesFolderName, !name.isEmpty { env["DM_SAVE_SYNC_NAME"] = name }
+            if game.cloudSavesDirect { env["DM_SAVE_SYNC_DIRECT"] = "1" }
+        }
         // The shell already showed its own settings, the per-game launcher screen stays out of the way.
         env["DM_LAUNCHER"] = "0"
         for (key, value) in game.environment where !game.shellFallbackKeys.contains(key) { env[key] = value }

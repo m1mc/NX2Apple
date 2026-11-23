@@ -99,7 +99,15 @@ private func withCStrings<R>(_ strings: [String], _ body: (UnsafePointer<UnsafeP
             // Play on device) starts that game as Play in the library would, through the same launcher
             let state = model.details.first { $0.id == id }.map { "\($0.game.state)" } ?? "not in the library"
             fputs("shell: DM_SHELL_PLAY=\(id) (\(state))\n", stderr)
-            DispatchQueue.main.async { model.play(id) }
+            DispatchQueue.main.async {
+                model.play(id)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                    if let conflict = model.cloudConflict, conflict.gameID == id {
+                        fputs("shell: auto-resolving cloud prompt for \(id)\n", stderr)
+                        model.resolveCloudConflict(conflict.isUnreadable ? .playOffline : .useCloud)
+                    }
+                }
+            }
         }
         let host = UIHostingController(rootView: ShellHostView(model: model))
         host.view.backgroundColor = .black
