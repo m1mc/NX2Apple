@@ -9,7 +9,7 @@ extension MockConsoleDriver {
     func stepLibraryFilter(_ step: Int) { state.stepLibraryFilter(step) }
     func toggleLibrarySort() {
         guard state.presentedSheet == .allGames else { return }
-        state.librarySort = state.librarySort == .recent ? .name : .recent
+        state.librarySort = state.librarySort == .recent ? .name : (state.librarySort == .name ? .series : .recent)
         sortDemo()
     }
     /// Recently played, else by name, as LibrarySort orders the desktop's games.

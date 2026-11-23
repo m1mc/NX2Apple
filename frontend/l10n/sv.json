@@ -3268,5 +3268,6 @@
   "xcodeChoice.reset": "Använd system-Xcode",
   "xcodeChoice.system": "Använd den Xcode som är vald i macOS.",
   "xcodeChoice.title": "Xcode för NX2Apple",
-  "xcodeChoice.unavailable": "Anslut disken med den valda Xcode igen eller välj en annan kopia."
+  "xcodeChoice.unavailable": "Anslut disken med den valda Xcode igen eller välj en annan kopia.",
+  "sort.series": "Serie"
 }

@@ -30,6 +30,26 @@ final class LibraryOrderTests: IsolatedDefaultsTestCase {
         XCTAssertEqual(LibrarySort.load(testDefaults), .recent)
         LibrarySort.name.save(testDefaults)
         XCTAssertEqual(LibrarySort.load(testDefaults), .name)
+        LibrarySort.series.save(testDefaults)
+        XCTAssertEqual(LibrarySort.load(testDefaults), .series)
+    }
+
+    func testCuratedSeriesOrderGroupsFranchisesTogether() {
+        let games = [
+            game("0100E5D00CC0C000", "Unravel Two"),
+            game("01007EF00011E000", "Zelda BOTW"),
+            game("0100000000010000", "Super Mario Odyssey"),
+            game("0100F2C0115B6000", "Zelda TOTK"),
+            game("9999999999999999", "Unknown")
+        ]
+        let sorted = LibrarySort.series.ordered(games, lang: .en)
+        XCTAssertEqual(sorted.map(\.titleID), [
+            "01007EF00011E000",
+            "0100F2C0115B6000",
+            "0100000000010000",
+            "0100E5D00CC0C000",
+            "9999999999999999"
+        ])
     }
 
     func testChangingTheOrderKeepsAValidSelectionAndOnlyAHiddenOneMoves() {

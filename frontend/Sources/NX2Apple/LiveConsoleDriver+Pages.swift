@@ -31,7 +31,8 @@ extension LiveConsoleDriver {
 
     func toggleLibrarySort() {
         guard state.presentedSheet == .allGames else { return }
-        (state.librarySort == .recent ? LibrarySort.name : .recent).save(tracking.sortDefaults)
+        let next: LibrarySort = state.librarySort == .recent ? .name : (state.librarySort == .name ? .series : .recent)
+        next.save(tracking.sortDefaults)
         refreshPages(shownGames)
     }
 

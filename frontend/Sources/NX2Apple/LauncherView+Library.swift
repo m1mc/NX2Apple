@@ -279,8 +279,17 @@ extension LauncherView {
                             LauncherDropdown(options: LibrarySort.allCases.map { ($0.rawValue, loc.t($0.labelKey)) }, selection: librarySort.rawValue,
                                              label: loc.t("sort.label"), style: .button) { setLibrarySort(LibrarySort(rawValue: $0) ?? .recent) }
                                 .padTarget("library.sort", scope: "main",
-                                           activate: { setLibrarySort(librarySort == .recent ? .name : .recent) },
-                                           adjust: { setLibrarySort($0 > 0 ? .name : .recent) })
+                                           activate: {
+                                               let all = LibrarySort.allCases
+                                               let next = all[(all.firstIndex(of: librarySort).map { ($0 + 1) % all.count }) ?? 0]
+                                               setLibrarySort(next)
+                                           },
+                                           adjust: {
+                                               let all = LibrarySort.allCases
+                                               let cur = all.firstIndex(of: librarySort) ?? 0
+                                               let nextIndex = $0 > 0 ? (cur + 1) % all.count : (cur - 1 + all.count) % all.count
+                                               setLibrarySort(all[nextIndex])
+                                           })
                         }
                         LauncherSegmented(options: LibraryFilter.libraryOptions.map { ($0.rawValue, loc.t($0.labelKey)) },
                                           selection: libraryFilter.rawValue) { setLibraryFilter(LibraryFilter(rawValue: $0) ?? .owned) }
