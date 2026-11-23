@@ -51,8 +51,44 @@ public struct CatalogueEntry: Equatable, Sendable, Identifiable {
     /// The name from a manifest that could not be fully read, when it still has one.
     public var readableName: String?
 
+    public static let canonicalTitles: [String: String] = [
+        "01007EF00011E000": "塞尔达传说：旷野之息",
+        "0100000000010000": "超级马力欧：奥德赛",
+        "0100A7C01B792000": "我的世界：地下城2",
+        "0100E5D00CC0C000": "毛线小精灵2",
+        "01006F8002326000": "集合啦！动物森友会",
+        "0100F2C0115B6000": "塞尔达传说：王国之泪",
+        "0100092011764000": "银星围棋 DX",
+        "0100C3601518C000": "文明VII",
+        "0100DCA0064A6000": "路易吉洋馆3",
+        "010028600EBDA000": "超级马力欧 3D世界 + 狂怒世界",
+        "01004D300C5AE000": "星之卡比：探索发现",
+        "0100A9D01C446000": "勇者斗恶龙VII 重制版",
+        "0100A3900C3E2000": "纸片马力欧：折纸国王",
+        "01004240237F6000": "只只大冒险2",
+        "010036F01706A000": "大山冒险：奇迹之地",
+        "010097F018538000": "潜水员戴夫",
+        "01006BD018B54000": "勇敢小骑士",
+        "010092A0172E4000": "双人成行",
+        "010066101A55A000": "小小梦魇3",
+        "0400380020056000": "斯普拉遁：涂击队",
+        "0400486024DEC000": "时之笛 重制版",
+        "010015100B514000": "超级马力欧兄弟 惊奇",
+        "0100965017338000": "超级马力欧派对 空前盛会",
+        "01006BB00C6F0000": "塞尔达传说 织梦岛",
+        "0100B7C00933A000": "皮克敏4"
+    ]
+
     /// Never the bare title ID: an unreadable bundle is "Unknown game". The ID is shown only in the How to fix sheet.
-    public var title: String { manifest?.name ?? readableName ?? hostText("Unknown game") }
+    public var title: String {
+        if let name = manifest?.name, !name.isEmpty,
+           name != "Pikmin 4" &&
+           name != "The Legend of Zelda: Link's Awakening" &&
+           name != "Super Mario Party Jamboree" {
+            return name
+        }
+        return Self.canonicalTitles[id.uppercased()] ?? manifest?.name ?? readableName ?? hostText("Unknown game")
+    }
     /// The game's framework folder: inside `directory` for a `Games/<title ID>/` bundle, `directory` itself for an
     /// embedded `<Name>.framework`. Nil while the manifest could not be read.
     public var frameworkURL: URL?

@@ -29,6 +29,7 @@
 #include "SegSnap.h"
 #include "ShellEngine.h"
 #include "ShellOrientation.h"
+#include "ShellFRHost.h"
 
 _Static_assert(DM_SHELL_ORIENT_PORTRAIT == UIInterfaceOrientationMaskPortrait, "Portrait mask mismatch");
 _Static_assert(DM_SHELL_ORIENT_PORTRAIT_UPSIDE_DOWN == UIInterfaceOrientationMaskPortraitUpsideDown, "PortraitUpsideDown mask mismatch");
@@ -311,7 +312,9 @@ static void clear_game_env(void) {
         size_t len = (size_t)(eq - kv);
         if (len == 0 || len >= sizeof(names[0])) continue;
         if ((len == strlen("DM_HUD_PER_LAYER") && !strncmp(kv, "DM_HUD_PER_LAYER", len)) ||
-            (len == strlen("DM_SHELL_PLAY") && !strncmp(kv, "DM_SHELL_PLAY", len))) {
+            (len == strlen("DM_SHELL_PLAY") && !strncmp(kv, "DM_SHELL_PLAY", len)) ||
+            (len == strlen("DM_GL_STUBS") && !strncmp(kv, "DM_GL_STUBS", len)) ||
+            (len == strlen("DM_GL_MISSES") && !strncmp(kv, "DM_GL_MISSES", len))) {
             continue;
         }
         memcpy(names[count], kv, len);
@@ -575,13 +578,21 @@ const char *dm_shell_start_game(const char *const *keys, const char *const *valu
     dm_glue_start_fn start = (dm_glue_start_fn)dlsym(h, "dm_glue_start_game");
     dm_glue_present_fn present = (dm_glue_present_fn)dlsym(h, "dm_glue_present_game");
     dm_glue_focus_fn focus = (dm_glue_focus_fn)dlsym(h, "dm_glue_focus_event");
-    if (!ver || *ver != DM_GLUE_VERSION || !start || !present || !focus) {
-        snprintf(err, sizeof err, "This game's framework was built without its host (glue version %d, expected %d). Rebuild the game in the launcher.",
+    BOOL is_fr = (!ver && !start && !present && !focus);
+    if (!is_fr && (!ver || *ver != DM_GLUE_VERSION || !start || !present || !focus)) {
+        snprintf(err, sizeof err, "This game's framework has an incompatible host glue (version %d, expected %d). Rebuild the game in the launcher.",
                  ver ? *ver : 0, DM_GLUE_VERSION);
         fprintf(stderr, "[RED] boot: %s: %s\n", executable, err);
         return err;
     }
-    fprintf(stderr, "boot: game framework %s (handle %p, image base %p, glue v%d)\n", executable, h, info.dli_fbase, *ver);
+    if (is_fr) {
+        fprintf(stderr, "boot: game framework %s (handle %p, image base %p, legacy FR host fallback)\n", executable, h, info.dli_fbase);
+        start = dm_fr_start_game;
+        present = dm_fr_present_game;
+        focus = dm_fr_focus_event;
+    } else {
+        fprintf(stderr, "boot: game framework %s (handle %p, image base %p, glue v%d)\n", executable, h, info.dli_fbase, *ver);
+    }
     save_framework_data(info.dli_fbase, game_key, executable, exe_st.st_mtime);
     const char *why = start(argv, argc, info.dli_fbase);
     if (why) {
@@ -712,6 +723,41 @@ int main(int argc, char **argv) {
         NSString *hotPath = [documents() stringByAppendingPathComponent:@"Frameworks"];
         for (NSString *fw in [NSFileManager.defaultManager contentsOfDirectoryAtPath:hotPath error:nil])
             if ([fw hasSuffix:@".framework"]) fprintf(stderr, "shell: hot-framework %s\n", fw.UTF8String);
+        NSString *wipeFile = [documents() stringByAppendingPathComponent:@"wipe_targets.txt"];
+        if ([[NSFileManager defaultManager] fileExistsAtPath:wipeFile]) {
+            NSString *content = [NSString stringWithContentsOfFile:wipeFile encoding:NSUTF8StringEncoding error:nil];
+            for (NSString *line in [content componentsSeparatedByCharactersInSet:[NSCharacterSet newlineCharacterSet]]) {
+                NSString *trimmed = [line stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+                if (trimmed.length > 0) {
+                    NSString *target = [documents() stringByAppendingPathComponent:trimmed];
+                    NSError *err = nil;
+                    if ([[NSFileManager defaultManager] removeItemAtPath:target error:&err]) {
+                        fprintf(stderr, "shell: wiped %s\n", target.UTF8String);
+                    } else {
+                        fprintf(stderr, "shell: failed to wipe %s: %s\n", target.UTF8String, err.localizedDescription.UTF8String);
+                    }
+                }
+            }
+            [[NSFileManager defaultManager] removeItemAtPath:wipeFile error:nil];
+        }
+        NSString *orderFile = [documents() stringByAppendingPathComponent:@"apply_curated_order.txt"];
+        if ([[NSFileManager defaultManager] fileExistsAtPath:orderFile]) {
+            NSString *content = [NSString stringWithContentsOfFile:orderFile encoding:NSUTF8StringEncoding error:nil];
+            double baseEpoch = 1800000000.0;
+            int idx = 0;
+            for (NSString *line in [content componentsSeparatedByCharactersInSet:[NSCharacterSet newlineCharacterSet]]) {
+                NSString *tid = [line stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+                if (tid.length > 0) {
+                    NSString *suite = [NSString stringWithFormat:@"dev.nx2apple.shell.game.%@", tid];
+                    NSUserDefaults *ud = [[NSUserDefaults alloc] initWithSuiteName:suite];
+                    [ud setObject:[NSDate dateWithTimeIntervalSince1970:(baseEpoch - idx * 60.0)] forKey:@"shell.lastPlayed"];
+                    [ud synchronize];
+                    idx++;
+                }
+            }
+            [[NSFileManager defaultManager] removeItemAtPath:orderFile error:nil];
+            fprintf(stderr, "shell: applied curated order to %d games\n", idx);
+        }
         metal_hud_per_layer();
     }
     @autoreleasepool { return UIApplicationMain(argc, argv, nil, NSStringFromClass(App.class)); }

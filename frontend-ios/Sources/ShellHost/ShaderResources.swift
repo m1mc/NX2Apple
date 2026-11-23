@@ -1,4 +1,5 @@
 import AppleArchive
+import Darwin
 import Foundation
 import System
 
@@ -32,28 +33,59 @@ public enum ExternalShaders {
             || lower.contains(".nxpart")
     }
 
-    fileprivate static func scanTree(at mslURL: URL, fileManager fm: FileManager) -> (exists: Bool, hasCompleteFile: Bool, hasIncomplete: Bool) {
+    fileprivate static func scanTree(at mslURL: URL, fileManager fm: FileManager, checkIncomplete: Bool = true) -> (exists: Bool, hasCompleteFile: Bool, hasIncomplete: Bool) {
         var isDir: ObjCBool = false
         guard fm.fileExists(atPath: mslURL.path, isDirectory: &isDir), isDir.boolValue else {
             return (false, false, false)
         }
-        guard let walk = fm.enumerator(at: mslURL, includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey], options: []) else {
-            return (true, false, false)
-        }
         var hasCompleteFile = false
-        for case let url as URL in walk {
-            let name = url.lastPathComponent
-            if isIncompleteEntry(name) {
-                return (true, hasCompleteFile, true)
-            }
-            if name.hasPrefix(".") {
-                if (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true {
-                    walk.skipDescendants()
+        var stack: [String] = [mslURL.path]
+        while let dirPath = stack.popLast() {
+            guard let dir = opendir(dirPath) else { continue }
+            defer { closedir(dir) }
+            while let entryPtr = readdir(dir) {
+                let namePtr = withUnsafePointer(to: &entryPtr.pointee.d_name) {
+                    $0.withMemoryRebound(to: CChar.self, capacity: Int(NAME_MAX) + 1) { $0 }
                 }
-                continue
-            }
-            if (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
-                hasCompleteFile = true
+                // Skip "." and ".." without allocating.
+                if namePtr[0] == 46 && (namePtr[1] == 0 || (namePtr[1] == 46 && namePtr[2] == 0)) {
+                    continue
+                }
+                let name = String(cString: namePtr)
+                if isIncompleteEntry(name) {
+                    return (true, hasCompleteFile, true)
+                }
+                let isHidden = namePtr[0] == 46
+                let dtype = Int32(entryPtr.pointee.d_type)
+                var entryIsDir = false
+                var entryIsReg = false
+                if dtype == DT_DIR {
+                    entryIsDir = true
+                } else if dtype == DT_REG {
+                    entryIsReg = true
+                } else if dtype == DT_UNKNOWN || dtype == DT_LNK {
+                    let fullPath = dirPath + "/" + name
+                    var st = stat()
+                    if stat(fullPath, &st) == 0 {
+                        let mode = st.st_mode & S_IFMT
+                        if mode == S_IFDIR && dtype == DT_UNKNOWN {
+                            entryIsDir = true
+                        } else if mode == S_IFREG {
+                            entryIsReg = true
+                        }
+                    }
+                }
+                if isHidden {
+                    continue
+                }
+                if entryIsDir {
+                    stack.append(dirPath + "/" + name)
+                } else if entryIsReg {
+                    hasCompleteFile = true
+                    if !checkIncomplete {
+                        return (true, true, false)
+                    }
+                }
             }
         }
         return (true, hasCompleteFile, false)
@@ -80,7 +112,11 @@ public enum ExternalShaders {
 
     /// True when `mslURL` is a directory holding at least one complete shader entry and no in-flight transfer parts.
     public static func hasCompleteTree(at mslURL: URL, fileManager fm: FileManager = .default) -> Bool {
-        let scan = scanTree(at: mslURL, fileManager: fm)
+        hasCompleteTree(at: mslURL, fileManager: fm, checkIncomplete: true)
+    }
+
+    fileprivate static func hasCompleteTree(at mslURL: URL, fileManager fm: FileManager, checkIncomplete: Bool) -> Bool {
+        let scan = scanTree(at: mslURL, fileManager: fm, checkIncomplete: checkIncomplete)
         return scan.exists && scan.hasCompleteFile && !scan.hasIncomplete
     }
 
@@ -316,8 +352,8 @@ public actor ShaderResources {
     }
 
     private static func checkMSLDirectory(at mslURL: URL, expectedChain: String, expectedAPI: String?, explicitAPI: Bool,
-                                          fileManager fm: FileManager) -> (usable: Bool, hasIncomplete: Bool) {
-        let scan = ExternalShaders.scanTree(at: mslURL, fileManager: fm)
+                                          checkIncomplete: Bool = true, fileManager fm: FileManager) -> (usable: Bool, hasIncomplete: Bool) {
+        let scan = ExternalShaders.scanTree(at: mslURL, fileManager: fm, checkIncomplete: checkIncomplete)
         guard scan.exists else { return (false, false) }
         if scan.hasIncomplete { return (false, true) }
         guard scan.hasCompleteFile else { return (false, false) }
@@ -338,20 +374,20 @@ public actor ShaderResources {
         func matchesProgramRoot(_ root: URL) -> Bool {
             switch expectedAPI {
             case "vulkan":
-                return ExternalShaders.hasCompleteTree(at: root.appendingPathComponent("vk", isDirectory: true), fileManager: fm)
+                return ExternalShaders.hasCompleteTree(at: root.appendingPathComponent("vk", isDirectory: true), fileManager: fm, checkIncomplete: false)
             case "gl":
-                return ExternalShaders.hasCompleteTree(at: root.appendingPathComponent("gl", isDirectory: true), fileManager: fm)
+                return ExternalShaders.hasCompleteTree(at: root.appendingPathComponent("gl", isDirectory: true), fileManager: fm, checkIncomplete: false)
             default:
                 if !expectedChain.isEmpty {
                     let chainDir = root.appendingPathComponent(expectedChain, isDirectory: true)
                     let chainImg = root.appendingPathComponent(expectedChain + ".img")
-                    if ExternalShaders.hasCompleteTree(at: chainDir, fileManager: fm) || hasNonEmptyRegularFile(chainImg) {
+                    if ExternalShaders.hasCompleteTree(at: chainDir, fileManager: fm, checkIncomplete: false) || hasNonEmptyRegularFile(chainImg) {
                         return true
                     }
                     // Pre-PR #1270 manifests had no explicit gfx_api key even for Vulkan/GL games.
                     if !explicitAPI {
-                        if ExternalShaders.hasCompleteTree(at: root.appendingPathComponent("vk", isDirectory: true), fileManager: fm)
-                            || ExternalShaders.hasCompleteTree(at: root.appendingPathComponent("gl", isDirectory: true), fileManager: fm) {
+                        if ExternalShaders.hasCompleteTree(at: root.appendingPathComponent("vk", isDirectory: true), fileManager: fm, checkIncomplete: false)
+                            || ExternalShaders.hasCompleteTree(at: root.appendingPathComponent("gl", isDirectory: true), fileManager: fm, checkIncomplete: false) {
                             return true
                         }
                     }
@@ -383,7 +419,7 @@ public actor ShaderResources {
             return nil
         }
         let fwMSL = frameworkURL.appendingPathComponent("msl", isDirectory: true)
-        if checkMSLDirectory(at: fwMSL, expectedChain: expectedChain, expectedAPI: expectedAPI, explicitAPI: explicitAPI, fileManager: fm).usable {
+        if checkMSLDirectory(at: fwMSL, expectedChain: expectedChain, expectedAPI: expectedAPI, explicitAPI: explicitAPI, checkIncomplete: false, fileManager: fm).usable {
             return .frameworkFolder(fwMSL)
         }
         if let archives = try? shaderArchives(in: frameworkURL, fileManager: fm), archives.count == 1 {
