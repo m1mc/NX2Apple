@@ -58,3 +58,4 @@
 0070-packing-nsp-derive-shader-map-when-only-main-dup.patch
 0071-packing-shaders-refresh-stardew-valley-animal-cr.patch
 0072-fix-gl-account-guard-low-address-pixel-offsets-a.patch
+0073-feat-engine-integrate-local-rendering-nvn-line-l.patch
