@@ -2625,5 +2625,6 @@
   "xcodeChoice.reset": "システムの Xcode を使う",
   "xcodeChoice.system": "macOS で選択されている Xcode を使います。",
   "xcodeChoice.title": "NX2Apple 用の Xcode",
-  "xcodeChoice.unavailable": "選択した Xcode が入ったドライブを再接続するか、別のコピーを選んでください。"
+  "xcodeChoice.unavailable": "選択した Xcode が入ったドライブを再接続するか、別のコピーを選んでください。",
+  "sort.series": "シリーズ"
 }

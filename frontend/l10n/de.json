@@ -2627,5 +2627,6 @@
   "xcodeChoice.reset": "System-Xcode verwenden",
   "xcodeChoice.system": "Verwendet das in macOS ausgewählte Xcode.",
   "xcodeChoice.title": "Xcode für NX2Apple",
-  "xcodeChoice.unavailable": "Schließe das Laufwerk mit dem ausgewählten Xcode wieder an oder wähle eine andere Kopie."
+  "xcodeChoice.unavailable": "Schließe das Laufwerk mit dem ausgewählten Xcode wieder an oder wähle eine andere Kopie.",
+  "sort.series": "Reihe"
 }

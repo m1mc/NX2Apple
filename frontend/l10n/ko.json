@@ -2626,5 +2626,6 @@
   "xcodeChoice.reset": "시스템 Xcode 사용",
   "xcodeChoice.system": "macOS에서 선택된 Xcode를 사용합니다.",
   "xcodeChoice.title": "NX2Apple용 Xcode",
-  "xcodeChoice.unavailable": "선택한 Xcode가 들어 있는 드라이브를 다시 연결하거나 다른 사본을 고르세요."
+  "xcodeChoice.unavailable": "선택한 Xcode가 들어 있는 드라이브를 다시 연결하거나 다른 사본을 고르세요.",
+  "sort.series": "시리즈"
 }
