@@ -3080,6 +3080,7 @@
   "sort.label": "並べ替え",
   "sort.name": "名前",
   "sort.recent": "最近プレイした順",
+  "sort.series": "シリーズ",
   "space.short": "%@ の空き容量が足りません。ゲームファイルだけで少なくとも %@ 必要ですが、空きは %@ です。ビルドにはそれ以上の容量が必要で、実行前に正確な量は分かりません。空き容量を確保するか、別のフォルダを選んでください。停止したビルドは完了したステージをビルドフォルダに残し、自動で削除されるものはありません。",
   "stage.address_regions": "アドレス領域",
   "stage.app_build": "アプリのビルド",
@@ -3267,6 +3268,5 @@
   "xcodeChoice.reset": "システムの Xcode を使う",
   "xcodeChoice.system": "macOS で選択されている Xcode を使います。",
   "xcodeChoice.title": "NX2Apple 用の Xcode",
-  "xcodeChoice.unavailable": "選択した Xcode が入ったドライブを再接続するか、別のコピーを選んでください。",
-  "sort.series": "シリーズ"
+  "xcodeChoice.unavailable": "選択した Xcode が入ったドライブを再接続するか、別のコピーを選んでください。"
 }

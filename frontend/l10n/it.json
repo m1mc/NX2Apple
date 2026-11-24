@@ -3081,6 +3081,7 @@
   "sort.label": "Ordina",
   "sort.name": "Nome",
   "sort.recent": "Giocati di recente",
+  "sort.series": "Serie",
   "space.short": "Spazio libero insufficiente su %@. I soli file di gioco richiedono almeno %@ e ne sono liberi %@. La build ne richiede di più e nessuno può dire quanto prima che parta. Libera spazio o scegli un’altra cartella. Una build fermata conserva le fasi concluse nella cartella di build e nulla viene rimosso al posto tuo.",
   "stage.address_regions": "regioni di indirizzi",
   "stage.app_build": "build dell’app",
@@ -3268,6 +3269,5 @@
   "xcodeChoice.reset": "Usa Xcode di sistema",
   "xcodeChoice.system": "Usa l’Xcode selezionato in macOS.",
   "xcodeChoice.title": "Xcode per NX2Apple",
-  "xcodeChoice.unavailable": "Ricollega l’unità con l’Xcode selezionato o scegli un’altra copia.",
-  "sort.series": "Serie"
+  "xcodeChoice.unavailable": "Ricollega l’unità con l’Xcode selezionato o scegli un’altra copia."
 }
