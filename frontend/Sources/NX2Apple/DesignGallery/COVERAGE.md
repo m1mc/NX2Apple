@@ -339,6 +339,7 @@ popover and alert, every notice and every case of the state enums the views swit
 | `LibraryFilter.built` | `console-menuOnlyBuilt` |
 | `LibraryFilter.mac` | `desktop-filterMac` |
 | `LibraryFilter.ios` | `desktop-filterIOS` |
+| `LibrarySort.series` | `desktop-sortSeries` |
 | `LibrarySort.recent` | `allGames` |
 | `LibrarySort.name` | `desktop-sortName` |
 | `LibraryGame.Primary.play` | `desktop-heroPlay` |

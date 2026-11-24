@@ -200,7 +200,7 @@ enum GalleryCoverage {
         add("LauncherPage", ["library": [.libraryGames], "builds": [.buildsIdle], "settings": [.settings]])
         add("SettingsCategory", ["general": [.settings], "library": [.settingsLibrary], "controls": [.settingsControls], "tools": [.settingsTools]])
         add("LibraryFilter", ["owned": [.desktop(D.filterOwned)], "built": [.console(C.menuOnlyBuilt)], "mac": [.desktop(D.filterMac)], "ios": [.desktop(D.filterIOS)]])
-        add("LibrarySort", ["recent": [.allGames], "name": [.desktop(D.sortName)]])
+        add("LibrarySort", ["recent": [.allGames], "name": [.desktop(D.sortName)], "series": [.desktop(D.sortSeries)]])
         add("LibraryGame.Primary", ["play": [.desktop(D.heroPlay)], "openOnDevice": [.desktop(D.heroOnDevice)], "build": [.libraryGames]])
         add("LibraryArtworkState.Attention", ["none": [.desktop(D.cardEveryState)], "notBuilt": [.desktop(D.cardEveryState)],
                                               "missingData": [.desktop(D.cardEveryState), .libraryGames], "fixFiles": [.desktop(D.cardEveryState)],

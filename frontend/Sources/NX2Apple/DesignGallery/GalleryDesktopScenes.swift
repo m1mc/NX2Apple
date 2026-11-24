@@ -34,7 +34,7 @@ enum GalleryDesktopScene: String, CaseIterable {
     case manageMenu, manageMenuPad, noArtwork, consolePrompt, controllerToast, buildJustFinished
     case artworkHero, artworkThumbnail, artworkLoading, artworkOffline, artworkNoScreenshots, artworkWarning, artworkError
     // All games
-    case filterOwned, filterMac, filterIOS, sortName
+    case filterOwned, filterMac, filterIOS, sortName, sortSeries
     // Builds
     case completionExported, completionNeedsData
     case sendSending, sendSent, sendAppNotFound, sendChooseApp, sendRefused, sendFailed, sendCopying, sendCopied
@@ -84,6 +84,7 @@ enum GalleryDesktopScene: String, CaseIterable {
         case .filterMac: return "Filter: Mac"
         case .filterIOS: return "Filter: iPhone"
         case .sortName: return "Sorted by name"
+        case .sortSeries: return "Sorted by series"
         case .completionExported: return "Finished: IPA exported"
         case .completionNeedsData: return "Finished: game data needed"
         case .sendSending: return "Send game data: sending"
@@ -153,7 +154,7 @@ enum GalleryDesktopScene: String, CaseIterable {
 
     var group: GalleryScene.Group {
         switch self {
-        case .filterOwned, .filterMac, .filterIOS, .sortName: return .allGames
+        case .filterOwned, .filterMac, .filterIOS, .sortName, .sortSeries: return .allGames
         case .completionExported, .completionNeedsData, .sendSending, .sendSent, .sendAppNotFound, .sendChooseApp, .sendRefused, .sendFailed,
              .sendCopying, .sendCopied, .queueEveryState, .queueRunning, .transfersEveryState, .logOpen,
              .footerVerifying, .footerExporting, .footerInstalling, .footerRenewing, .footerSending, .mngRecommend, .mngRecommendInstalled, .engineDropdown, .macSeenShaders: return .builds
@@ -367,6 +368,9 @@ extension GalleryFixtures {
             return launcher(GalleryLauncher(allGames: true))
         case .sortName:
             LibrarySort.name.save(stores.defaults)
+            return launcher(GalleryLauncher(allGames: true))
+        case .sortSeries:
+            LibrarySort.series.save(stores.defaults)
             return launcher(GalleryLauncher(allGames: true))
         case .completionExported: return send(.idle)
         case .completionNeedsData:
