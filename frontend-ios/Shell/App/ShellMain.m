@@ -325,7 +325,9 @@ const char *dm_shell_start_game(const char *const *keys, const char *const *valu
     dm_glue_start_fn start = (dm_glue_start_fn)dlsym(h, "dm_glue_start_game");
     dm_glue_present_fn present = (dm_glue_present_fn)dlsym(h, "dm_glue_present_game");
     dm_glue_focus_fn focus = (dm_glue_focus_fn)dlsym(h, "dm_glue_focus_event");
-    BOOL is_fr = (!ver && !start && !present && !focus);
+    const char *fw_glue_env = getenv("DM_SHELL_FW_GLUE");
+    BOOL use_fw_glue = fw_glue_env && atoi(fw_glue_env) > 0;
+    BOOL is_fr = !use_fw_glue || (!ver && !start && !present && !focus);
     if (!is_fr && (!ver || *ver != DM_GLUE_VERSION || !start || !present || !focus)) {
         snprintf(err, sizeof err, "This game's framework has an incompatible host glue (version %d, expected %d). Rebuild the game in the launcher.",
                  ver ? *ver : 0, DM_GLUE_VERSION);
@@ -333,19 +335,19 @@ const char *dm_shell_start_game(const char *const *keys, const char *const *valu
         return err;
     }
     if (is_fr) {
-        fprintf(stderr, "boot: game framework %s (handle %p, image base %p, legacy FR host fallback)\n", executable, h, info.dli_fbase);
+        fprintf(stderr, "boot: game framework %s (handle %p, image base %p, unified DmShell host engine)\n", executable, h, info.dli_fbase);
         start = dm_fr_start_game;
         present = dm_fr_present_game;
         focus = dm_fr_focus_event;
     } else {
         fprintf(stderr, "boot: game framework %s (handle %p, image base %p, glue v%d)\n", executable, h, info.dli_fbase, *ver);
+        save_framework_data(info.dli_fbase, game_key, executable, exe_st.st_mtime);
     }
-    save_framework_data(info.dli_fbase, game_key, executable, exe_st.st_mtime);
     const char *why = start(argv, argc, info.dli_fbase);
     if (why) {
         snprintf(err, sizeof err, "%s", why);
         fprintf(stderr, "[RED] boot: %s: %s\n", executable, err);
-        restore_framework_data(info.dli_fbase);
+        if (!is_fr) restore_framework_data(info.dli_fbase);
         return err;
     }
     strlcpy(g_active_exe, executable, sizeof g_active_exe);

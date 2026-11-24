@@ -87,21 +87,23 @@ public struct EngineLaunchPlan: Equatable, Sendable {
                 case "gl":
                     return ExternalShaders.hasCompleteTree(at: root.appendingPathComponent("gl", isDirectory: true), fileManager: fm)
                 default:
-                    if !expectedChain.isEmpty {
-                        let chainDir = root.appendingPathComponent(expectedChain, isDirectory: true)
-                        let chainImg = root.appendingPathComponent(expectedChain + ".img")
-                        if ExternalShaders.hasCompleteTree(at: chainDir, fileManager: fm) || fm.fileExists(atPath: chainImg.path) {
+                    let candidates = ["df1800562702", "d254f45e8002", "95ba69b5403e", "78b172356c89", expectedChain]
+                    for fb in candidates where !fb.isEmpty {
+                        let normFb = fb.hasPrefix("b-") ? fb : "b-" + fb
+                        let plainFb = fb.hasPrefix("b-") ? String(fb.dropFirst(2)) : fb
+                        if fm.fileExists(atPath: root.appendingPathComponent(normFb + ".img").path) ||
+                           fm.fileExists(atPath: root.appendingPathComponent(plainFb + ".img").path) ||
+                           ExternalShaders.hasCompleteTree(at: root.appendingPathComponent(normFb, isDirectory: true), fileManager: fm) {
                             return true
                         }
-                        if explicitAPI == nil {
-                            if ExternalShaders.hasCompleteTree(at: root.appendingPathComponent("vk", isDirectory: true), fileManager: fm)
-                                || ExternalShaders.hasCompleteTree(at: root.appendingPathComponent("gl", isDirectory: true), fileManager: fm) {
-                                return true
-                            }
-                        }
-                        return false
                     }
-                    return true
+                    if explicitAPI == nil {
+                        if ExternalShaders.hasCompleteTree(at: root.appendingPathComponent("vk", isDirectory: true), fileManager: fm)
+                            || ExternalShaders.hasCompleteTree(at: root.appendingPathComponent("gl", isDirectory: true), fileManager: fm) {
+                            return true
+                        }
+                    }
+                    return false
                 }
             }
             if matchesChainOrAPI(in: url) { return true }
@@ -116,12 +118,12 @@ public struct EngineLaunchPlan: Equatable, Sendable {
         let dataMSL = game.dataURL.appendingPathComponent("msl", isDirectory: true)
         let fwMSL = fw.appendingPathComponent("msl", isDirectory: true)
         let resolvedMSL: URL?
-        if game.usesEmbeddedShaderTrailer {
-            resolvedMSL = nil
-        } else if isUsableOverrideDirectory(ownMSL) {
+        if isUsableOverrideDirectory(ownMSL) {
             resolvedMSL = ownMSL
         } else if isUsableOverrideDirectory(dataMSL) {
             resolvedMSL = dataMSL
+        } else if game.usesEmbeddedShaderTrailer {
+            resolvedMSL = nil
         } else if let shaderURL = game.shaderResourcesURL {
             resolvedMSL = shaderURL
         } else if isDirectory(fwMSL) {
@@ -148,13 +150,16 @@ public struct EngineLaunchPlan: Equatable, Sendable {
 
         var fromFile: [String] = []
         let ownText = gameEnvFileText ?? fm.contents(atPath: gdir.appendingPathComponent("env.txt").path).flatMap { String(data: $0, encoding: .utf8) }
+        for (key, value) in parseEnvFile(ownText ?? "") {
+            env[key] = value
+            if !fromFile.contains(key) { fromFile.append(key) }
+        }
         func apply(_ text: String?) {
             for (key, value) in parseEnvFile(text ?? "") where env[key] == nil {
                 env[key] = value
-                fromFile.append(key)
+                if !fromFile.contains(key) { fromFile.append(key) }
             }
         }
-        apply(ownText)
         for key in game.shellFallbackKeys where env[key] == nil {
             if let value = game.environment[key] { env[key] = value }
         }

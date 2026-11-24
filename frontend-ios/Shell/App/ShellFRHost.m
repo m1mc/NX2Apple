@@ -21,6 +21,7 @@ static _Atomic int g_fr_boot_once;
 const char *dm_fr_start_game(const char *const *argv, int argc, const void *game_image) {
     if (argc < 2 || !game_image) return "The game's start arguments are incomplete.";
     setenv("DM_MSL_ALLOW_COMPAT", "1", 1);
+    if (!getenv("DM_PSO_PREPARE")) setenv("DM_PSO_PREPARE", "0", 1);
     front_hud_env();
     dm_set_game_image_header(game_image);
     for (int i = 0; i < g_fr_argc; i++) free(g_fr_argv[i]);
@@ -82,3 +83,8 @@ bool dm_show_launcher(void *view_controller, void (*done)(void)) {
     (void)view_controller; (void)done;
     return false;
 }
+
+bool front_ios_hud_enabled_from_saved_choice(void) {
+    return false;
+}
+

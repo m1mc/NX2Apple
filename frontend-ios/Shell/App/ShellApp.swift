@@ -31,6 +31,7 @@ struct EngineGameLauncher: GameLauncher {
             throw Failure.engine(refusal)
         }
         try plan.createFolders()
+        fputs("shell: launching \(game.titleID) with DM_MSL_DIR=\(plan.environment["DM_MSL_DIR"] ?? "nil")\n", stderr)
         let pairs = plan.environment.sorted { $0.key < $1.key }
         let failure = withCStrings(pairs.map(\.key)) { keys in
             withCStrings(pairs.map(\.value)) { values in
@@ -110,7 +111,7 @@ private func withCStrings<R>(_ strings: [String], _ body: (UnsafePointer<UnsafeP
             }
         }
         let host = UIHostingController(rootView: ShellHostView(model: model))
-        host.view.backgroundColor = .black
+        host.view.backgroundColor = UIColor.black
         return host
     }
 
