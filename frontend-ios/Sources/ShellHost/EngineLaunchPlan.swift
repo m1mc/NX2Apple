@@ -101,23 +101,42 @@ public struct EngineLaunchPlan: Equatable, Sendable {
                 case "gl":
                     return ExternalShaders.hasCompleteTree(at: root.appendingPathComponent("gl", isDirectory: true), fileManager: fm)
                 default:
-                    let candidates = ["df1800562702", "d254f45e8002", "95ba69b5403e", "78b172356c89", expectedChain]
-                    for fb in candidates where !fb.isEmpty {
-                        let normFb = fb.hasPrefix("b-") ? fb : "b-" + fb
-                        let plainFb = fb.hasPrefix("b-") ? String(fb.dropFirst(2)) : fb
-                        if fm.fileExists(atPath: root.appendingPathComponent(normFb + ".img").path) ||
-                           fm.fileExists(atPath: root.appendingPathComponent(plainFb + ".img").path) ||
-                           ExternalShaders.hasCompleteTree(at: root.appendingPathComponent(normFb, isDirectory: true), fileManager: fm) {
-                            return true
+                    var candidateChains: [String] = []
+                    if !expectedChain.isEmpty {
+                        candidateChains.append(expectedChain)
+                        let normExpected = expectedChain.hasPrefix("b-") ? expectedChain : "b-" + expectedChain
+                        if GameStateResolver.compatibleChains.contains(normExpected) {
+                            for comp in GameStateResolver.compatibleChains where !candidateChains.contains(comp) {
+                                candidateChains.append(comp)
+                            }
                         }
                     }
-                    if explicitAPI == nil {
-                        if ExternalShaders.hasCompleteTree(at: root.appendingPathComponent("vk", isDirectory: true), fileManager: fm)
-                            || ExternalShaders.hasCompleteTree(at: root.appendingPathComponent("gl", isDirectory: true), fileManager: fm) {
-                            return true
+                    if !candidateChains.isEmpty {
+                        for cand in candidateChains {
+                            let normCand = cand.hasPrefix("b-") ? cand : "b-" + cand
+                            let plainCand = cand.hasPrefix("b-") ? String(cand.dropFirst(2)) : cand
+                            let chainDir = root.appendingPathComponent(cand, isDirectory: true)
+                            let normDir = root.appendingPathComponent(normCand, isDirectory: true)
+                            let chainImg = root.appendingPathComponent(cand + ".img")
+                            let normImg = root.appendingPathComponent(normCand + ".img")
+                            let plainImg = root.appendingPathComponent(plainCand + ".img")
+                            if ExternalShaders.hasCompleteTree(at: chainDir, fileManager: fm) ||
+                               ExternalShaders.hasCompleteTree(at: normDir, fileManager: fm) ||
+                               fm.fileExists(atPath: chainImg.path) ||
+                               fm.fileExists(atPath: normImg.path) ||
+                               fm.fileExists(atPath: plainImg.path) {
+                                return true
+                            }
                         }
+                        if explicitAPI == nil {
+                            if ExternalShaders.hasCompleteTree(at: root.appendingPathComponent("vk", isDirectory: true), fileManager: fm)
+                                || ExternalShaders.hasCompleteTree(at: root.appendingPathComponent("gl", isDirectory: true), fileManager: fm) {
+                                return true
+                            }
+                        }
+                        return false
                     }
-                    return false
+                    return true
                 }
             }
             if matchesChainOrAPI(in: url) { return true }

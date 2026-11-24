@@ -734,12 +734,7 @@ public enum DataLocator {
         guard want > 0 else { return false }
         if size == want { return true }
         if size > want {
-            if let trailer = RomfsTrailer.inspect(at: url), trailer.baseRomfsSize == UInt64(want) {
-                return true
-            }
-            if size - want <= 65536 {
-                return true
-            }
+            return RomfsTrailer.inspect(at: url)?.baseRomfsSize == UInt64(want)
         }
         return false
     }
