@@ -52,7 +52,6 @@ public enum LibraryOrder {
     private static let curatedRank: [String: Int] = Dictionary(uniqueKeysWithValues: curatedOrder.enumerated().map { ($1, $0) })
 
     static func group(_ game: GameTile, lastPlayed: Date?) -> Int {
-        if curatedRank[game.id.uppercased()] != nil { return 0 }
         if lastPlayed != nil { return 0 }
         switch game.state {
         case .playable: return 1
@@ -66,14 +65,14 @@ public enum LibraryOrder {
     /// The ids in library order.
     public static func ids(of games: [GameTile], lastPlayed: [String: Date]) -> [String] {
         games.sorted { a, b in
-            let (ra, rb) = (curatedRank[a.id.uppercased()], curatedRank[b.id.uppercased()])
-            if let ra, let rb, ra != rb { return ra < rb }
-            if ra != nil && rb == nil { return true }
-            if ra == nil && rb != nil { return false }
             let (da, db) = (lastPlayed[a.id], lastPlayed[b.id])
             let (ga, gb) = (group(a, lastPlayed: da), group(b, lastPlayed: db))
             if ga != gb { return ga < gb }
             if let da, let db, da != db { return da > db }
+            let (ra, rb) = (curatedRank[a.id.uppercased()], curatedRank[b.id.uppercased()])
+            if let ra, let rb, ra != rb { return ra < rb }
+            if ra != nil && rb == nil { return true }
+            if ra == nil && rb != nil { return false }
             let byTitle = a.title.localizedCaseInsensitiveCompare(b.title)
             return byTitle == .orderedSame ? a.id < b.id : byTitle == .orderedAscending
         }.map(\.id)
