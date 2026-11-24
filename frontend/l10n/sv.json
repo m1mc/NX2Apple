@@ -3081,6 +3081,7 @@
   "sort.label": "Sortera",
   "sort.name": "Namn",
   "sort.recent": "Senast spelade",
+  "sort.series": "Serie",
   "space.short": "Inte tillräckligt med ledigt utrymme på %@. Enbart spelfilerna kräver minst %@ och %@ är ledigt. Bygget kräver mer än så, och ingen kan säga hur mycket innan det körs. Frigör utrymme eller välj en annan mapp. Ett stoppat bygge behåller sina färdiga steg i byggmappen, och inget tas bort åt dig.",
   "stage.address_regions": "Adressområden",
   "stage.app_build": "Bygg appen",
@@ -3268,6 +3269,5 @@
   "xcodeChoice.reset": "Använd system-Xcode",
   "xcodeChoice.system": "Använd den Xcode som är vald i macOS.",
   "xcodeChoice.title": "Xcode för NX2Apple",
-  "xcodeChoice.unavailable": "Anslut disken med den valda Xcode igen eller välj en annan kopia.",
-  "sort.series": "Serie"
+  "xcodeChoice.unavailable": "Anslut disken med den valda Xcode igen eller välj en annan kopia."
 }
