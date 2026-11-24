@@ -37,6 +37,7 @@ DM_NO_BC_ASTC	switch	On GPUs without native BC support (`DM_TEST_NO_BC=1` or App
 DM_NO_BC_ASTC_KEEP	switch	`=0` ignores a game profile's optional `bc3_keep_rgba8.tsv` exemption table so all packaged BC3 textures transcode to ASTC 4x4 on GPUs without native BC support
 DM_NO_BC_ASTC_KEEP_TABLE	path	`=<path>` overrides the path to `bc3_keep_rgba8.tsv` (BC3 textures kept as RGBA8 on GPUs without native BC support), used for A/B runs and tests
 DM_NS_TAG	switch	`=<tag>` overrides the per-framework Objective-C class and Swift module namespace tag (`DmFw_<tag>_*` and `DmGame_<tag>`) passed to `gen_objc_namespace.py` and `xcodebuild` in `build_ipa.sh`
+DM_NVN_MESH_IND	switch	`=1` forces GPU indirect mesh draws; `=0` or unset uses bounded direct CPU chunks on pre-Apple9 devices
 DM_NVN_TEX_MIP_SKIP	player	`0` (Original, default), `1` (Recommended) or `2` (Smooth): skips the finest 1 or 2 mip levels of large block-compressed static 2D and 2D-array textures at upload time to reduce GPU memory and heat, while hardening any texture used in GPU copies or clears back to full size
 DM_OBSOLETE	path	Directory where the Mac host moves unused pipeline archive files (<DM_OBSOLETE>/<date time> <archive folder>/), and when unset the host deletes them
 DM_PAD_LAYOUT_PORTRAIT	player	iOS portrait touch layout preset: 2d, 3d or tap. Unset inherits the landscape layout preset
@@ -46,6 +47,7 @@ DM_PAD_QUIT_HINT	player	Localized words for the iOS controller quit hint below t
 DM_PARTIAL_SHADERS	switch	1 tells build_ipa.sh that MSL_IOS holds a partial iOS shader library built with --seen-shaders, skipping the full inputs.tsv and c1_full.tsv checks and omitting c1_full.tsv and cb_extent.tsv from the packed tables
 DM_PREFLIGHT	switch	Set: a Mac app exits at once with status 0, before it reads its Info.plist, rolls its log or touches the saves, so a front end can open a new build through LaunchServices and macOS runs its first-start check of the bundle then (`launcher.c`, docs/frontends.md)
 DM_PROF_PAD_LAYOUT	player	iOS landscape touch layout preset override: 2d, 3d, 0 or 1, read by DmGamepad on launch when no saved per-game layout overrides it
+DM_PSO_MTL4_FORCE	switch	`=1` forces Metal 4 pipeline base compilation mode
 DM_PROFILE	path	`=<file>`: the runtime game profile (layout, switches, tables) the host reads at start, which is how one host binary serves every game (the launcher architecture); the compiled `game_profile.h` stays the fallback, and `DM_PROF_<key>` overrides sit on top of it (`hle_profile.h`)
 DM_ROMFS_IDENTITY	switch	`=<hex>` passes a cached `DMROMFSID1` identity hex string so `dm/ios/tools/build_ipa.sh` writes the `DMGame` manifest under `--from-seed` without reading a local `romfs.img`
 DM_SAVE_SYNC_DIRECT	switch	`=1` enables direct save synchronization without staging directory

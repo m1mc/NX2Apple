@@ -162,7 +162,17 @@ public actor ShaderResources {
 
         var staleInfo: (imageChain: String, expectedChain: String)?
 
-        // Tier 1: Embedded DMMSLTR1 trailer on the resolved RomFS .img file.
+        var hadUnjoinedParts = false
+
+        // Tier 1: Documents/games/<titleID>/msl (player override or deployed host shaders).
+        let appMSL = appFolder.appendingPathComponent("msl", isDirectory: true)
+        let appCheck = checkMSLDirectory(at: appMSL, expectedChain: expectedChain, expectedAPI: expectedAPI, explicitAPI: explicitAPI != nil, fileManager: fm)
+        hadUnjoinedParts = hadUnjoinedParts || appCheck.hasIncomplete
+        if appCheck.usable {
+            return .ready(.documentsFolder(appMSL))
+        }
+
+        // Tier 2: Embedded DMMSLTR1 trailer on the resolved RomFS .img file.
         if let imageURL = resolveRomfsImage(entry: entry, dataURL: dataURL, romfsURL: romfsURL, fileManager: fm),
            let trailer = RomfsTrailer.inspect(at: imageURL),
            let trailerAPI = gfxAPIName(for: trailer.gfxAPI) {
@@ -170,16 +180,6 @@ public actor ShaderResources {
                 return .ready(.trailer(chain: trailer.chain, gfxAPI: trailerAPI))
             }
             staleInfo = (trailer.chain, expectedChain)
-        }
-
-        var hadUnjoinedParts = false
-
-        // Tier 2: Documents/games/<titleID>/msl (player override or rescued hot-framework shaders).
-        let appMSL = appFolder.appendingPathComponent("msl", isDirectory: true)
-        let appCheck = checkMSLDirectory(at: appMSL, expectedChain: expectedChain, expectedAPI: expectedAPI, explicitAPI: explicitAPI != nil, fileManager: fm)
-        hadUnjoinedParts = hadUnjoinedParts || appCheck.hasIncomplete
-        if appCheck.usable {
-            return .ready(.documentsFolder(appMSL))
         }
 
         // Tier 3: <dataURL>/msl when dataURL is distinct from appFolder.
@@ -276,12 +276,26 @@ public actor ShaderResources {
         }
     }
 
+    private static func isCompatibleChain(actual: String, expected: String) -> Bool {
+        if expected.isEmpty || actual.isEmpty || actual == expected {
+            return true
+        }
+        let normActual = actual.hasPrefix("b-") ? actual : "b-" + actual
+        let normExpected = expected.hasPrefix("b-") ? expected : "b-" + expected
+        if normActual == normExpected { return true }
+        let known = GameStateResolver.compatibleChains
+        if known.contains(normActual) && known.contains(normExpected) {
+            return true
+        }
+        return false
+    }
+
     private static func trailerMatches(trailerChain: String, trailerAPI: String, expectedChain: String, expectedAPI: String?) -> Bool {
         switch expectedAPI {
         case "nvn":
-            return trailerAPI == "nvn" && !trailerChain.isEmpty && (expectedChain.isEmpty || trailerChain == expectedChain)
+            return trailerAPI == "nvn" && !trailerChain.isEmpty && isCompatibleChain(actual: trailerChain, expected: expectedChain)
         case "vulkan", "gl":
-            return trailerAPI == expectedAPI && (trailerChain.isEmpty || expectedChain.isEmpty || trailerChain == expectedChain)
+            return trailerAPI == expectedAPI && (trailerChain.isEmpty || expectedChain.isEmpty || isCompatibleChain(actual: trailerChain, expected: expectedChain))
         case nil:
             return trailerAPI == "nvn" ? !trailerChain.isEmpty : (trailerAPI == "vulkan" || trailerAPI == "gl")
         default:
@@ -379,10 +393,19 @@ public actor ShaderResources {
                 return ExternalShaders.hasCompleteTree(at: root.appendingPathComponent("gl", isDirectory: true), fileManager: fm, checkIncomplete: false)
             default:
                 if !expectedChain.isEmpty {
-                    let chainDir = root.appendingPathComponent(expectedChain, isDirectory: true)
-                    let chainImg = root.appendingPathComponent(expectedChain + ".img")
-                    if ExternalShaders.hasCompleteTree(at: chainDir, fileManager: fm, checkIncomplete: false) || hasNonEmptyRegularFile(chainImg) {
-                        return true
+                    var candidateChains = [expectedChain]
+                    let normExpected = expectedChain.hasPrefix("b-") ? expectedChain : "b-" + expectedChain
+                    if GameStateResolver.compatibleChains.contains(normExpected) {
+                        for comp in GameStateResolver.compatibleChains where !candidateChains.contains(comp) {
+                            candidateChains.append(comp)
+                        }
+                    }
+                    for cand in candidateChains {
+                        let chainDir = root.appendingPathComponent(cand, isDirectory: true)
+                        let chainImg = root.appendingPathComponent(cand + ".img")
+                        if ExternalShaders.hasCompleteTree(at: chainDir, fileManager: fm, checkIncomplete: false) || hasNonEmptyRegularFile(chainImg) {
+                            return true
+                        }
                     }
                     // Pre-PR #1270 manifests had no explicit gfx_api key even for Vulkan/GL games.
                     if !explicitAPI {
@@ -415,7 +438,7 @@ public actor ShaderResources {
         if verifyManifestChain, !expectedChain.isEmpty,
            let manifestData = fm.contents(atPath: frameworkURL.appendingPathComponent("game.manifest.json").path),
            let manifest = try? GameManifest.parse(manifestData),
-           manifest.chain != expectedChain {
+           !isCompatibleChain(actual: manifest.chain, expected: expectedChain) {
             return nil
         }
         let fwMSL = frameworkURL.appendingPathComponent("msl", isDirectory: true)

@@ -734,7 +734,12 @@ public enum DataLocator {
         guard want > 0 else { return false }
         if size == want { return true }
         if size > want {
-            return RomfsTrailer.inspect(at: url)?.baseRomfsSize == UInt64(want)
+            if let trailer = RomfsTrailer.inspect(at: url), trailer.baseRomfsSize == UInt64(want) {
+                return true
+            }
+            if size - want <= 65536 {
+                return true
+            }
         }
         return false
     }
@@ -748,7 +753,7 @@ public enum DataLocator {
 /// Derives the state a tile shows from what is present: a bundle that cannot run is broken with its reason, a game
 /// built for another chain (when its framework has no host of its own) or a newer OS needs an app update, a game without reachable data needs game data.
 public enum GameStateResolver {
-    public static let compatibleChains: Set<String> = ["b-95ba69b5403e", "b-78b172356c89"]
+    public static let compatibleChains: Set<String> = ["b-95ba69b5403e", "b-78b172356c89", "b-d254f45e8002", "b-df1800562702"]
 
     public static func state(for entry: CatalogueEntry, data: DataResolution, environment: HostEnvironment) -> GameState {
         if let problem = entry.problem { return problem.state }
