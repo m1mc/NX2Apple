@@ -2458,6 +2458,7 @@
   "sort.label": "排序",
   "sort.name": "名称",
   "sort.recent": "最近玩过",
+  "sort.series": "系列",
   "space.short": "%@ 上的可用空间不足。仅游戏文件就至少需要 %@，而可用空间为 %@。构建所需的空间比这更多，运行前无法确切知道。请释放一些空间或选择其他文件夹。中途停止的构建会把已完成的阶段保留在构建文件夹中，不会替你删除任何内容。",
   "stage.address_regions": "地址区域",
   "stage.app_build": "构建 App",
@@ -2626,6 +2627,5 @@
   "xcodeChoice.reset": "使用系统 Xcode",
   "xcodeChoice.system": "使用 macOS 中选定的 Xcode。",
   "xcodeChoice.title": "NX2Apple 使用的 Xcode",
-  "xcodeChoice.unavailable": "请重新连接存有已选 Xcode 的驱动器，或选择另一份 Xcode。",
-  "sort.series": "系列"
+  "xcodeChoice.unavailable": "请重新连接存有已选 Xcode 的驱动器，或选择另一份 Xcode。"
 }

@@ -2458,6 +2458,7 @@
   "sort.label": "Trier",
   "sort.name": "Nom",
   "sort.recent": "Joués récemment",
+  "sort.series": "Série",
   "space.short": "Pas assez d’espace libre sur %@. Les fichiers du jeu seuls demandent au moins %@ et %@ sont libres. La compilation en demande davantage, et personne ne peut dire combien avant son lancement. Libérez de l’espace ou choisissez un autre dossier. Une compilation arrêtée garde ses étapes terminées dans le dossier de compilation, et rien n’est supprimé à votre place.",
   "stage.address_regions": "Régions d’adresses",
   "stage.app_build": "Compilation de l’app",
@@ -2626,6 +2627,5 @@
   "xcodeChoice.reset": "Xcode du système",
   "xcodeChoice.system": "Utiliser l’Xcode sélectionné dans macOS.",
   "xcodeChoice.title": "Xcode pour NX2Apple",
-  "xcodeChoice.unavailable": "Reconnectez le disque contenant l’Xcode sélectionné ou choisissez une autre copie.",
-  "sort.series": "Série"
+  "xcodeChoice.unavailable": "Reconnectez le disque contenant l’Xcode sélectionné ou choisissez une autre copie."
 }

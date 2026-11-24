@@ -2457,6 +2457,7 @@
   "sort.label": "Sort",
   "sort.name": "Name",
   "sort.recent": "Recently played",
+  "sort.series": "Series",
   "space.short": "Not enough free space on %@. The game files alone need at least %@ and %@ is free. The build needs more than that, and nobody can say how much before it runs. Free some space or choose another folder. A stopped build keeps its finished stages in the build folder, and nothing is removed for you.",
   "stage.address_regions": "address regions",
   "stage.app_build": "app build",
@@ -2625,6 +2626,5 @@
   "xcodeChoice.reset": "Use system Xcode",
   "xcodeChoice.system": "Use the Xcode selected in macOS.",
   "xcodeChoice.title": "Xcode for NX2Apple",
-  "xcodeChoice.unavailable": "Reconnect the drive containing the selected Xcode or choose another copy.",
-  "sort.series": "Series"
+  "xcodeChoice.unavailable": "Reconnect the drive containing the selected Xcode or choose another copy."
 }
