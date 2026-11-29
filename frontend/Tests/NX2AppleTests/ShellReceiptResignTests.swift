@@ -106,4 +106,30 @@ final class ShellReceiptResignTests: IsolatedDefaultsTestCase {
         XCTAssertEqual(unbuiltOnPhone.installedDevice, "", "uninstalled framework must never inherit installedDevice")
         XCTAssertFalse(unbuiltOnPhone.onDevice)
     }
+
+    func testSyncSharedAppClearsRemovedShellGameState() throws {
+        let shellRoot = tempDir.appendingPathComponent("shell-removed")
+        let keptTID = "0100CD801CE5E000"
+        let removedTID = "0100E65002BB8000"
+        let appPath = try makeSignedShellApp(root: shellRoot, titles: [(keptTID, "Balatro")])
+        try JSONEncoder().encode([keptTID]).write(to: URL(fileURLWithPath: shellRoot.path + "/.installed-games.json"))
+
+        let libFile = tempDir.appendingPathComponent("library-removed.json")
+        let library = GameLibrary(file: libFile)
+        var removed = LibraryGame(titleID: removedTID, name: "Stardew Valley")
+        removed.iosAppPath = appPath
+        removed.installedDevice = "00008140-PAIRED"
+        removed.installedViaShellReceipt = true
+        removed.hasShellFramework = true
+        library.upsert(LibraryGame(titleID: keptTID, name: "Balatro"))
+        library.upsert(removed)
+
+        library.syncSharedApp(root: shellRoot.path)
+        let afterRemoved = try XCTUnwrap(library.games.first { $0.titleID == removedTID })
+        XCTAssertEqual(afterRemoved.installedDevice, "")
+        XCTAssertEqual(afterRemoved.iosAppPath, "")
+        XCTAssertFalse(afterRemoved.installedViaShellReceipt)
+        XCTAssertFalse(afterRemoved.hasShellFramework)
+        XCTAssertFalse(afterRemoved.onDevice)
+    }
 }

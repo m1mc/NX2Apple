@@ -76,18 +76,26 @@ public struct CatalogueEntry: Equatable, Sendable, Identifiable {
         "010015100B514000": "超级马力欧兄弟 惊奇",
         "0100965017338000": "超级马力欧派对 空前盛会",
         "01006BB00C6F0000": "塞尔达传说 织梦岛",
-        "0100B7C00933A000": "皮克敏4"
+        "0100B7C00933A000": "皮克敏4",
+        "010061D00DB74000": "奥日与黑暗森林：终极版",
+        "01008DD013200000": "奥日与萤火意志",
+        "010022E013A1A000": "花之灵",
+        "040032B023CA4000": "星轨：豪华版",
+        "0400E88025B1A000": "星际火狐",
+        "01000A001E978000": "MIO：轨道记忆",
+        "0100CB90204BC000": "NBA 弹跳",
+        "0100778026330000": "足球传奇2025",
+        "01005650262C8000": "足球杯2026",
+        "01003AD01D316000": "拉娜之星",
+        "010015401F89E000": "拉娜之星 2",
     ]
 
     /// Never the bare title ID: an unreadable bundle is "Unknown game". The ID is shown only in the How to fix sheet.
     public var title: String {
-        if let name = manifest?.name, !name.isEmpty,
-           name != "Pikmin 4" &&
-           name != "The Legend of Zelda: Link's Awakening" &&
-           name != "Super Mario Party Jamboree" {
-            return name
+        if let canonical = Self.canonicalTitles[id.uppercased()] {
+            return canonical
         }
-        return Self.canonicalTitles[id.uppercased()] ?? manifest?.name ?? readableName ?? hostText("Unknown game")
+        return manifest?.name ?? readableName ?? hostText("Unknown game")
     }
     /// The game's framework folder: inside `directory` for a `Games/<title ID>/` bundle, `directory` itself for an
     /// embedded `<Name>.framework`. Nil while the manifest could not be read.

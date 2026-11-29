@@ -120,7 +120,6 @@ enum LibrarySort: String, CaseIterable, Identifiable {
         "01007EF00011E000", // 塞尔达传说：旷野之息
         "0100F2C0115B6000", // 塞尔达传说：王国之泪
         "0400486024DEC000", // 时之笛 重制版
-        "01006BB00C6F0000", // 塞尔达传说 织梦岛
         // 2. Super Mario & Luigi series
         "0100000000010000", // 超级马力欧：奥德赛
         "010028600EBDA000", // 超级马力欧 3D世界 + 狂怒世界
@@ -142,12 +141,18 @@ enum LibrarySort: String, CaseIterable, Identifiable {
         "0100E5D00CC0C000", // 毛线小精灵2
         "01004240237F6000", // 只只大冒险2
         "010066101A55A000", // 小小梦魇3
+        "010022E013A1A000", // 花之灵
+        "040032B023CA4000", // 星轨：豪华版
+        "01000A001E978000", // MIO：轨道记忆
+        "01003AD01D316000", // 拉娜之星
+        "010015401F89E000", // 拉娜之星 2
         // 6. RPG, Adventure & Board Games
-        "0100A9D01C446000", // 勇者斗恶龙VII 重制版
         "0100A7C01B792000", // 我的世界：地下城2
         "01006BD018B54000", // 勇敢小骑士
         "010097F018538000", // 潜水员戴夫
+        "0100CB90204BC000", // NBA 弹跳
         "0100092011764000", // 银星围棋 DX
+        "0100C3601518C000", // 文明7
     ]
     private static let curatedRank: [String: Int] = Dictionary(uniqueKeysWithValues: curatedOrder.enumerated().map { ($1, $0) })
 
