@@ -56,6 +56,22 @@ final class CloudSaveSyncTests: XCTestCase {
                        "the game's own folder is not given a second title ID")
     }
 
+    func testNX2AppleDisablesTitleIDSubdirectoriesAndUsesChineseGameNameDirectly() {
+        let nxRoot = "/Users/jo/Library/Mobile Documents/com~apple~CloudDocs/NX2Apple"
+        let luigiID = "0100DCA0064A6000"
+        let paperID = "0100A3900C3E2000"
+        XCTAssertEqual(CloudSaveSync.saveFile(folder: nxRoot, titleID: luigiID.lowercased()),
+                       "\(nxRoot)/路易吉洋馆3/save.dmsync")
+        XCTAssertEqual(CloudSaveSync.saveFile(folder: "\(nxRoot)/路易吉洋馆3", titleID: luigiID),
+                       "\(nxRoot)/路易吉洋馆3/save.dmsync")
+        XCTAssertEqual(CloudSaveSync.saveFile(folder: "\(nxRoot)/\(paperID)", titleID: paperID),
+                       "\(nxRoot)/纸片马力欧折纸国王/save.dmsync")
+        XCTAssertEqual(CloudSaveSync.saveFile(folder: "\(nxRoot)/纸片马力欧折纸国王/\(paperID)", titleID: paperID),
+                       "\(nxRoot)/纸片马力欧折纸国王/save.dmsync")
+        XCTAssertEqual(CloudSaveSync.saveFile(folder: nxRoot, titleID: "0100ABCDEF000099", gameName: "测试游戏：新版 2"),
+                       "\(nxRoot)/测试游戏新版2/save.dmsync")
+    }
+
     func testTheFolderCheckSeesAWrongFolder() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("cloud-check-" + UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

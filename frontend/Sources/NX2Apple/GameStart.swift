@@ -58,6 +58,20 @@ enum GameStart {
                 let saveEnv = SaveLocations.environment(save: save, cloud: cloud, engine: engine)
                 if let folder = saveEnv[engine.saveKey] { try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true) }
                 environment.merge(saveEnv) { $1 }
+                if let rawCloud = cloud.folder, let resolvedCloud = CloudSaveSync.folder(for: rawCloud) {
+                    let cloudURL = URL(fileURLWithPath: resolvedCloud, isDirectory: true)
+                    let upper = game.titleID.uppercased()
+                    if CloudSaveSync.isNX2AppleContainer(cloudURL, upperTitleID: upper) {
+                        if let name = CloudSaveSync.folderName(forTitle: game.name, titleID: upper) {
+                            environment["DM_SAVE_SYNC_NAME"] = name
+                        }
+                        let last = cloudURL.lastPathComponent
+                        if last.caseInsensitiveCompare("NX2Apple") != .orderedSame,
+                           last.caseInsensitiveCompare(upper) != .orderedSame {
+                            environment["DM_SAVE_SYNC_DIRECT"] = "1"
+                        }
+                    }
+                }
                 base = save.path
             }
             // The player's own save folder (PlayerProfile.swift); the default player adds nothing, so their saves stay where they were

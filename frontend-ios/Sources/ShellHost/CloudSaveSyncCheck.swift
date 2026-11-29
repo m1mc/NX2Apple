@@ -133,47 +133,129 @@ public enum CloudSaveSyncCheck {
         appFolder.appendingPathComponent("save-backups", isDirectory: true)
     }
 
+    private static let canonicalFolderNames: [String: String] = [
+        "01007EF00011E000": "塞尔达传说旷野之息",
+        "0100000000010000": "超级马力欧奥德赛",
+        "0100A7C01B792000": "我的世界地下城2",
+        "0100E5D00CC0C000": "毛线小精灵2",
+        "01006F8002326000": "集合啦！动物森友会",
+        "0100F2C0115B6000": "塞尔达传说王国之泪",
+        "0100092011764000": "银星围棋DX",
+        "0100C3601518C000": "文明7",
+        "0100DCA0064A6000": "路易吉洋馆3",
+        "010028600EBDA000": "超级马力欧3D世界+狂怒世界",
+        "01004D300C5AE000": "星之卡比探索发现",
+        "0100A9D01C446000": "勇者斗恶龙VII重制版",
+        "0100A3900C3E2000": "纸片马力欧折纸国王",
+        "01004240237F6000": "只只大冒险2",
+        "010036F01706A000": "大山冒险奇迹之地",
+        "010097F018538000": "潜水员戴夫",
+        "01006BD018B54000": "勇敢小骑士",
+        "010092A0172E4000": "双人成行",
+        "010066101A55A000": "小小梦魇3",
+        "0400380020056000": "斯普拉遁涂击队",
+        "0400486024DEC000": "时之笛重制版",
+        "010015100B514000": "超级马力欧兄弟惊奇",
+        "0100965017338000": "超级马力欧派对空前盛会",
+        "01006BB00C6F0000": "塞尔达传说织梦岛",
+        "0100B7C00933A000": "皮克敏4",
+        "010061D00DB74000": "奥日与黑暗森林终极版",
+        "01008DD013200000": "奥日与萤火意志",
+        "010022E013A1A000": "花之灵",
+        "040032B023CA4000": "星轨豪华版",
+        "0400E88025B1A000": "星际火狐",
+        "01000A001E978000": "MIO轨道记忆",
+        "0100CB90204BC000": "NBA弹跳",
+        "0100778026330000": "足球传奇2025",
+        "01005650262C8000": "足球杯2026",
+        "01003AD01D316000": "拉娜之星",
+        "010015401F89E000": "拉娜之星2",
+    ]
+
+    public static func canonicalFolderName(forTitleID titleID: String) -> String? {
+        canonicalFolderNames[titleID.uppercased()]
+    }
+
+    private static func isNX2AppleContainer(_ folder: URL, upperTitleID: String) -> Bool {
+        let last = folder.lastPathComponent
+        if last.caseInsensitiveCompare("NX2Apple") == .orderedSame { return true }
+        let parent = folder.deletingLastPathComponent()
+        if parent.lastPathComponent.caseInsensitiveCompare("NX2Apple") == .orderedSame { return true }
+        let grandparent = parent.deletingLastPathComponent()
+        return last.caseInsensitiveCompare(upperTitleID) == .orderedSame
+            && grandparent.lastPathComponent.caseInsensitiveCompare("NX2Apple") == .orderedSame
+    }
+
     /// Normalized unique Chinese subdirectory name for a game under the global `NX2Apple` iCloud folder.
     public static func folderName(forTitle title: String, titleID: String) -> String {
-        switch titleID.uppercased() {
-        case "0100A7C01B792000": return "我的世界地下城2"
-        case "0400380020056000": return "斯普拉遁涂击队"
-        case "0400486024DEC000": return "时之笛重制版"
-        case "010015100B514000": return "超级马力欧兄弟惊奇"
-        case "010092A0172E4000": return "双人成行"
-        case "0100B7C00933A000": return "皮克敏4"
-        case "01006BB00C6F0000": return "塞尔达传说织梦岛"
-        case "0100965017338000": return "超级马力欧派对空前盛会"
-        case "01006F8002326000": return "集合啦！动物森友会"
-        case "0100A9D01C446000": return "勇者斗恶龙VII重制版"
-        case "010061D00DB74000": return "奥日与黑暗森林终极版"
-        case "01008DD013200000": return "奥日与萤火意志"
-        case "0100E5D00CC0C000": return "毛线小精灵2"
-        case "0400E88025B1A000": return "星际火狐"
-        default: break
+        let upper = titleID.uppercased()
+        if let canonical = canonicalFolderNames[upper] {
+            return canonical
         }
         var clean = title
         for ch in ["：", ":", "/", "\\", " "] {
             clean = clean.replacingOccurrences(of: ch, with: "")
         }
-        return clean.isEmpty ? titleID.uppercased() : clean
+        return clean.isEmpty ? upper : clean
     }
 
     /// Mirrors `cloud_path` in `save_sync.c`:
-    /// - `<folder>/save.dmsync` when `<folder>` is `<TITLEID>` / `<folderName>` or directly contains a save archive
-    /// - `<folder>/<TITLEID>/save.dmsync` when a legacy TID subfolder save already exists or no named Chinese folder rule applies
-    /// - `<folder>/<folderName>/save.dmsync` for Chinese-named game folders under the `NX2Apple` iCloud root
+    /// - Under `NX2Apple`, TID subdirectories are strictly disabled: saves resolve strictly to
+    ///   `<NX2Apple>/<ChineseName>/save.dmsync` (or `<folder>/save.dmsync` when `<folder>` is already `<NX2Apple>/<ChineseName>`).
+    /// - Outside `NX2Apple`, uses `<folder>/<folderName>/save.dmsync` for Chinese-named game folders, `<folder>/save.dmsync`
+    ///   when already in the game's folder, or `<folder>/<TITLEID>/save.dmsync` for legacy non-NX2Apple folders.
     public static func cloudFileURL(folder: URL, titleID: String, folderName: String? = nil, isPerGame: Bool = false) -> URL {
         let upper = titleID.uppercased()
         let last = folder.lastPathComponent
         let fm = FileManager.default
         let direct = folder.appendingPathComponent("save.dmsync", isDirectory: false)
         let directPlaceholder = folder.appendingPathComponent(".save.dmsync.icloud", isDirectory: false)
+
+        let candidateName: String? = {
+            if let name = folderName, !name.isEmpty, !name.contains("/"),
+               name != ".", name != "..", name.caseInsensitiveCompare(upper) != .orderedSame {
+                return name
+            }
+            return canonicalFolderName(forTitleID: upper)
+        }()
+
+        let isNX2AppleRoot = last.caseInsensitiveCompare("NX2Apple") == .orderedSame
+        if isNX2AppleContainer(folder, upperTitleID: upper) {
+            if isNX2AppleRoot {
+                if let name = candidateName {
+                    return folder.appendingPathComponent(name, isDirectory: true)
+                        .appendingPathComponent("save.dmsync", isDirectory: false)
+                }
+                return direct
+            }
+            if last.caseInsensitiveCompare(upper) == .orderedSame {
+                let parent = folder.deletingLastPathComponent()
+                if parent.lastPathComponent.caseInsensitiveCompare("NX2Apple") == .orderedSame {
+                    if let name = candidateName {
+                        return parent.appendingPathComponent(name, isDirectory: true)
+                            .appendingPathComponent("save.dmsync", isDirectory: false)
+                    }
+                    return parent.appendingPathComponent("save.dmsync", isDirectory: false)
+                }
+                return parent.appendingPathComponent("save.dmsync", isDirectory: false)
+            }
+            return direct
+        }
+
         if last.caseInsensitiveCompare(upper) == .orderedSame
-            || (folderName.map { !$0.isEmpty && last == $0 } ?? false)
+            || (candidateName.map { last == $0 } ?? false)
             || fm.fileExists(atPath: direct.path)
             || fm.fileExists(atPath: directPlaceholder.path) {
             return direct
+        }
+        if let name = candidateName {
+            let named = folder.appendingPathComponent(name, isDirectory: true)
+                .appendingPathComponent("save.dmsync", isDirectory: false)
+            let namedPlaceholder = folder.appendingPathComponent(name, isDirectory: true)
+                .appendingPathComponent(".save.dmsync.icloud", isDirectory: false)
+            if fm.fileExists(atPath: named.path) || fm.fileExists(atPath: namedPlaceholder.path) {
+                return named
+            }
         }
         let legacy = folder.appendingPathComponent(upper, isDirectory: true)
             .appendingPathComponent("save.dmsync", isDirectory: false)
@@ -182,18 +264,9 @@ public enum CloudSaveSyncCheck {
         if fm.fileExists(atPath: legacy.path) || fm.fileExists(atPath: legacyPlaceholder.path) {
             return legacy
         }
-        if let name = folderName, !name.isEmpty, !name.contains("/") {
-            let named = folder.appendingPathComponent(name, isDirectory: true)
+        if let name = candidateName, name.unicodeScalars.contains(where: { !$0.isASCII }) {
+            return folder.appendingPathComponent(name, isDirectory: true)
                 .appendingPathComponent("save.dmsync", isDirectory: false)
-            let namedPlaceholder = folder.appendingPathComponent(name, isDirectory: true)
-                .appendingPathComponent(".save.dmsync.icloud", isDirectory: false)
-            let hasNonASCII = name.unicodeScalars.contains { !$0.isASCII }
-            if fm.fileExists(atPath: named.path)
-                || fm.fileExists(atPath: namedPlaceholder.path)
-                || last == "NX2Apple"
-                || hasNonASCII {
-                return named
-            }
         }
         if isPerGame {
             return direct

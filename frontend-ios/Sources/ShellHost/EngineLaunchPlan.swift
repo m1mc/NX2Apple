@@ -76,7 +76,15 @@ public struct EngineLaunchPlan: Equatable, Sendable {
         let save = gdir.appendingPathComponent("save", isDirectory: true), temp = gdir.appendingPathComponent("temp", isDirectory: true)
         env["DM_SAVE"] = save.path
         env["DM_TEMP"] = temp.path
-        env["DM_NVN_SHMAP"] = fw.appendingPathComponent(manifest.shaderMap).path
+        let perGameShmap = gdir.appendingPathComponent("shader_map.tsv")
+        let dataShmap = game.dataURL.appendingPathComponent("shader_map.tsv")
+        if fm.fileExists(atPath: perGameShmap.path) {
+            env["DM_NVN_SHMAP"] = perGameShmap.path
+        } else if fm.fileExists(atPath: dataShmap.path) {
+            env["DM_NVN_SHMAP"] = dataShmap.path
+        } else {
+            env["DM_NVN_SHMAP"] = fw.appendingPathComponent(manifest.shaderMap).path
+        }
         func isUsableOverrideDirectory(_ url: URL) -> Bool {
             guard ExternalShaders.isUsableOverride(at: url, fileManager: fm) else { return false }
             // An empty folder is accepted as a player test override (EngineLaunchPlanTests:58).

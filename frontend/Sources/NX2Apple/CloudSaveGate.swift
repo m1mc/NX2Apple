@@ -51,7 +51,7 @@ struct CloudSaveStart: Equatable {
             guard let folder = CloudSaveSync.folder(for: environment[engine.syncKey]) else { return nil }
             let save = environment[engine.saveKey].map { URL(fileURLWithPath: $0) } ?? mac.save
             start = CloudSaveStart(titleID: game.titleID, gameName: game.name,
-                                   cloudFile: URL(fileURLWithPath: CloudSaveSync.saveFile(folder: folder, titleID: game.titleID)),
+                                   cloudFile: URL(fileURLWithPath: CloudSaveSync.saveFile(folder: folder, titleID: game.titleID, gameName: game.name)),
                                    save: save, scanned: save, takesChoice: engine.takesChoice(app: game.appPath))
             start.report = report
             start.environment = ProcessInfo.processInfo.environment.merging(environment) { $1 }
@@ -69,7 +69,7 @@ struct CloudSaveStart: Equatable {
                 scanned = legacy
             }
             start = CloudSaveStart(titleID: game.titleID, gameName: game.name,
-                                   cloudFile: URL(fileURLWithPath: CloudSaveSync.saveFile(folder: folder, titleID: game.titleID)),
+                                   cloudFile: URL(fileURLWithPath: CloudSaveSync.saveFile(folder: folder, titleID: game.titleID, gameName: game.name)),
                                    save: save, scanned: scanned, takesChoice: engine.takesChoice(app: game.appPath))
         }
         start.choiceKey = engine.choiceKey

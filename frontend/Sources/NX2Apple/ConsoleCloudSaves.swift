@@ -102,7 +102,7 @@ enum ConsoleCloudSaves {
         var row = ConsoleSaveRow(id: id, title: title, status: .off)
         let setting = saves.setting
         guard let folder = setting.folder else { return row }
-        let check = CloudSaveSync.check(folder: folder, titleID: saves.titleID)
+        let check = CloudSaveSync.check(folder: folder, titleID: saves.titleID, gameName: title)
         if check == .missing { row.status = .missingFolder; return row }
         let last = saves.lastSession()
         if case .hasSave(let date?) = check { row.updated = date; row.updatedFrom = .cloudSave }
