@@ -52,7 +52,7 @@ struct CloudSavesCard: View {
         let _ = revision
         let _ = overrides?.revision
         let setting = shownSetting
-        let check = preview?.check ?? setting.folder.map { CloudSaveSync.check(folder: $0, titleID: game.titleID) }
+        let check = preview?.check ?? setting.folder.map { CloudSaveSync.check(folder: $0, titleID: game.titleID, gameName: game.name) }
         let plan = engineManaged ? syncPlan(setting: setting) : nil
         if engineManaged || isMacNativeGames {
             VStack(alignment: .leading, spacing: 10) {
@@ -201,7 +201,7 @@ struct CloudSavesCard: View {
         )
         let legacy = effective.source == .libraryFolder ? mac.legacy : nil
         let isDefault = players?.active.isDefault ?? true
-        let cloudFile = URL(fileURLWithPath: CloudSaveSync.saveFile(folder: folder, titleID: game.titleID))
+        let cloudFile = URL(fileURLWithPath: CloudSaveSync.saveFile(folder: folder, titleID: game.titleID, gameName: game.name))
         return CloudSaveNow.SyncPlan(
             titleID: game.titleID,
             gameName: game.displayName(loc.lang),

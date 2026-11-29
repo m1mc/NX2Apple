@@ -766,12 +766,16 @@ public struct ShellHostConfig: Sendable {
 
     private var cachedCloudRootURL: URL?
 
+    private static func isNX2AppleName(_ component: String) -> Bool {
+        component.caseInsensitiveCompare("NX2Apple") == .orderedSame
+    }
+
     private func findAnyCloudRoot() -> URL? {
         if let cached = cachedCloudRootURL { return cached }
         if case .url(let url) = shellCloud.resolve() {
             let root: URL
-            if url.lastPathComponent == "NX2Apple" { root = url }
-            else if url.deletingLastPathComponent().lastPathComponent == "NX2Apple" { root = url.deletingLastPathComponent() }
+            if Self.isNX2AppleName(url.lastPathComponent) { root = url }
+            else if Self.isNX2AppleName(url.deletingLastPathComponent().lastPathComponent) { root = url.deletingLastPathComponent() }
             else { root = url }
             cachedCloudRootURL = root
             return root
@@ -779,8 +783,8 @@ public struct ShellHostConfig: Sendable {
         for entry in entries {
             if case .url(let url) = cloudStore(entry.id).resolve() {
                 let root: URL?
-                if url.lastPathComponent == "NX2Apple" { root = url }
-                else if url.deletingLastPathComponent().lastPathComponent == "NX2Apple" { root = url.deletingLastPathComponent() }
+                if Self.isNX2AppleName(url.lastPathComponent) { root = url }
+                else if Self.isNX2AppleName(url.deletingLastPathComponent().lastPathComponent) { root = url.deletingLastPathComponent() }
                 else { root = nil }
                 if let root {
                     cachedCloudRootURL = root
@@ -791,12 +795,38 @@ public struct ShellHostConfig: Sendable {
         return nil
     }
 
+    private func normalizedNX2AppleURL(_ url: URL, for id: String) -> URL? {
+        let parent = url.deletingLastPathComponent()
+        guard Self.isNX2AppleName(parent.lastPathComponent),
+              url.lastPathComponent.caseInsensitiveCompare(id) == .orderedSame,
+              let entry = entry(id) else {
+            return nil
+        }
+        let folderName = CloudSaveSyncCheck.folderName(forTitle: entry.title, titleID: id)
+        guard folderName.caseInsensitiveCompare(id) != .orderedSame else { return nil }
+        let baseRoot = findAnyCloudRoot() ?? parent
+        let targetURL = baseRoot.appendingPathComponent(folderName, isDirectory: true)
+        try? FileManager.default.createDirectory(at: targetURL, withIntermediateDirectories: true)
+        return targetURL
+    }
+
     /// Where the game's cloud saves go: off when the player turned them off for the game, then the game's own folder,
     /// then the shell settings' folder, or automatically derived under the discovered NX2Apple cloud root.
     func cloudSaves(_ id: String) -> CloudSaves {
         if config.defaults(id).bool(forKey: GameDefaults.cloudSavesOffKey) { return .off }
         switch cloudStore(id).resolve() {
-        case .url(let url): return .own(url)
+        case .url(let url):
+            if Self.isNX2AppleName(url.deletingLastPathComponent().lastPathComponent),
+               url.lastPathComponent.caseInsensitiveCompare(id) == .orderedSame {
+                if let targetURL = normalizedNX2AppleURL(url, for: id), cloudStore(id).store(targetURL) {
+                    return .own(targetURL)
+                }
+                if case .url(let shellURL) = shellCloud.resolve(), Self.isNX2AppleName(shellURL.lastPathComponent) {
+                    return .shell(shellURL)
+                }
+                return .none
+            }
+            return .own(url)
         case .stale: return .stale
         case .none:
             if case .url(let url) = shellCloud.resolve() { return .shell(url) }
@@ -1462,7 +1492,14 @@ public struct ShellHostConfig: Sendable {
 
     func pickCloudSavesNow(_ id: String) async {
         guard let url = await pickedFolder() else { return }
-        if cloudStore(id).store(url) { config.defaults(id).removeObject(forKey: GameDefaults.cloudSavesOffKey) }
+        let targetURL = normalizedNX2AppleURL(url, for: id) ?? url
+        if Self.isNX2AppleName(targetURL.deletingLastPathComponent().lastPathComponent),
+           targetURL.lastPathComponent.caseInsensitiveCompare(id) == .orderedSame {
+            notice = hostText("Title ID folders are not used inside NX2Apple. Choose the NX2Apple folder or the game's Chinese folder instead.")
+            refresh(id)
+            return
+        }
+        if cloudStore(id).store(targetURL) { config.defaults(id).removeObject(forKey: GameDefaults.cloudSavesOffKey) }
         else { notice = hostText("That folder could not be remembered. Try a different one.") }
         refresh(id)
     }
@@ -1826,7 +1863,11 @@ public struct ShellHostConfig: Sendable {
         case .launched:
             isDeepLinkLaunching = false
         case .promptedCloudConflict:
-            deepLinkCloudPending = true
+            if pendingCloudLaunch?.report.outcome == .unreadable {
+                await resolveCloudConflictNow(.playOffline)
+            } else {
+                deepLinkCloudPending = true
+            }
             isDeepLinkLaunching = false
         case .failed(let message):
             let fallback = hostText("\(latestEntry.title) could not be launched.")
@@ -1954,7 +1995,9 @@ public struct ShellHostConfig: Sendable {
         var cloud: URL?
         var isPerGameCloud = false
         switch cloudSaves(id) {
-        case .own(let url): cloud = url; isPerGameCloud = true
+        case .own(let url):
+            cloud = url
+            isPerGameCloud = !Self.isNX2AppleName(url.lastPathComponent)
         case .shell(let url):
             cloud = url
             if url.lastPathComponent == cloudFolderName { isPerGameCloud = true }
@@ -1963,8 +2006,13 @@ public struct ShellHostConfig: Sendable {
         }
         let cloudDirect: Bool = {
             guard isPerGameCloud, let cloud else { return false }
+            let last = cloud.lastPathComponent
+            if Self.isNX2AppleName(last) { return false }
+            if cloud.pathComponents.contains(where: Self.isNX2AppleName) {
+                return last.caseInsensitiveCompare(id) != .orderedSame
+            }
             return isPerGameCloud
-                || cloud.lastPathComponent == cloudFolderName
+                || last == cloudFolderName
                 || FileManager.default.fileExists(atPath: cloud.appendingPathComponent("save.dmsync").path)
                 || FileManager.default.fileExists(atPath: cloud.appendingPathComponent(".save.dmsync.icloud").path)
         }()

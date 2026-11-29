@@ -679,6 +679,34 @@ private final class JoinGate: @unchecked Sendable {
         #expect(launcher.launched.count == 2)
         #expect(launcher.launched.last?.environment["DM_SAVE_SYNC_CHOICE"] == "offline")
     }
+
+    @Test func nx2AppleCloudRootStrictlyDisablesTitleIDSubdirectoriesAndUsesChineseNames() throws {
+        let box = try Sandbox()
+        let nxRoot = box.root.appendingPathComponent("NX2Apple", isDirectory: true)
+        let luigiID = "0100DCA0064A6000"
+        let luigiTidDir = nxRoot.appendingPathComponent(luigiID, isDirectory: true)
+        let luigiNamedDir = nxRoot.appendingPathComponent("路易吉洋馆3", isDirectory: true)
+        try FileManager.default.createDirectory(at: luigiTidDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: luigiNamedDir, withIntermediateDirectories: true)
+        try Data("stale-tid".utf8).write(to: luigiTidDir.appendingPathComponent("save.dmsync"))
+
+        // Even when a stray <TID>/save.dmsync exists inside NX2Apple, it is ignored; only the Chinese game folder is used.
+        #expect(CloudSaveSyncCheck.cloudFileURL(folder: nxRoot, titleID: luigiID, folderName: "路易吉洋馆3", isPerGame: false)
+            == luigiNamedDir.appendingPathComponent("save.dmsync"))
+        #expect(CloudSaveSyncCheck.cloudFileURL(folder: nxRoot, titleID: luigiID, folderName: "路易吉洋馆3", isPerGame: true)
+            == luigiNamedDir.appendingPathComponent("save.dmsync"))
+        #expect(CloudSaveSyncCheck.cloudFileURL(folder: luigiNamedDir, titleID: luigiID, folderName: "路易吉洋馆3", isPerGame: true)
+            == luigiNamedDir.appendingPathComponent("save.dmsync"))
+        #expect(CloudSaveSyncCheck.cloudFileURL(folder: luigiTidDir, titleID: luigiID, folderName: "路易吉洋馆3", isPerGame: true)
+            == luigiNamedDir.appendingPathComponent("save.dmsync"))
+
+        // Every canonical title resolves to a non-TID Chinese folder name.
+        for (tid, _) in CatalogueEntry.canonicalTitles {
+            let resolved = CloudSaveSyncCheck.folderName(forTitle: tid, titleID: tid)
+            #expect(resolved.caseInsensitiveCompare(tid) != .orderedSame)
+            #expect(!resolved.isEmpty)
+        }
+    }
 }
 
 // MARK: - 5 & 6. `DM_PAD_MERGE` toggle and 7-day signing `<= 48h` banner (UX 3.3.2)
