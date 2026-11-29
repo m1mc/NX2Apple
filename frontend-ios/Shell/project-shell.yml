@@ -20,18 +20,8 @@ targets:
     type: application
     platform: iOS
     sources:
-      - path: Shell           # the shell's main, its scene, FR host fallback and the library (frontend-ios/Shell/App)
-      - path: Gen/src         # dm/host + dm/gfx sources for legacy FR framework fallback
-      - path: Gen/main/main.c
-        compilerFlags: "-Dmain=dm_main"
-      - path: EngineSources/front_ios.m
-      - path: EngineSources/DmGamepad.m
-      - path: EngineSources/GameMenu.swift
-      - path: EngineSources/LauncherSettings.swift
-      - path: EngineSources/CloudSaves.m
-      - path: EngineSources/SaveSync.m
-      - path: EngineSources/DataBookmark.m
-      - path: Gen/dm          # the host's shared files (dm/font for DM_FONT_DIR)
+      - path: Shell           # the shell's main, its scene, the library and the real GameLauncher (frontend-ios/Shell/App)
+      - path: Gen/dm          # the host's shared files (dm/font for DM_FONT_DIR); every game's host and tables live in its framework
         type: folder
         buildPhase: resources
       - path: Gen/Assets.xcassets
@@ -101,7 +91,7 @@ targets:
       ENABLE_BITCODE: NO
       STRIP_BITCODE_FROM_COPIED_FILES: NO   # the embed phase would run bitcode_strip on every Mach-O file in a framework, the pipeline archive's GPU binaries (pso/*.mtl4a) too, and fail
       GCC_C_LANGUAGE_STANDARD: gnu11
-      OTHER_CFLAGS: $(inherited) -mcpu=apple-m1   # oldest supported SoC (M1 iPad / A17 Pro+); avoids A18 I8MM instructions like dav1d usdot
+      OTHER_CFLAGS: $(inherited) -mcpu=apple-m1   # oldest supported SoC (M1 iPad / A17 Pro+)
       LD_RUNPATH_SEARCH_PATHS: $(inherited) @executable_path/Frameworks
       CLANG_ENABLE_OBJC_ARC: YES
       CLANG_ENABLE_MODULES: YES

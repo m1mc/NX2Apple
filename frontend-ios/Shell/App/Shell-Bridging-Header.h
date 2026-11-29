@@ -1,7 +1,2 @@
-// What ShellApp.swift and the embedded FR host's Swift files call in Objective-C / C.
+// What ShellApp.swift calls in the engine glue (ShellMain.m).
 #include "ShellEngine.h"
-#include "ShellFRHost.h"
-#import "CloudSaves.h"
-#import "DataBookmark.h"
-#import "DmGameMenu.h"
-#include "save_sync.h"

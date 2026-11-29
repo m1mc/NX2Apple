@@ -63,40 +63,21 @@ for p in paths:
     name, exe, tid = m.get('framework'), m.get('framework_executable'), m.get('title_id', '')
     if os.path.basename(p) != name: sys.exit(f'[RED] {p}: the manifest names {name}')
     if not os.path.isfile(os.path.join(p, exe or '-')): sys.exit(f'[RED] {p}: no executable {exe} (build_ipa.sh DM_FRAMEWORK_ONLY builds it)')
-    if m.get('loader') not in ('FR', 'FH'): sys.exit(f'[RED] {p}: unsupported loader {m.get("loader")!r}. Rebuild this game for the shared app.')
+    if m.get('loader') != 'FH': sys.exit(f'[RED] {p}: built without a host in the framework (loader {m.get("loader")!r}). Rebuild this game for the shared app.')
     if tid in seen: sys.exit(f'[RED] {p}: title ID {tid} is already in the shell ({seen[tid]})')
     seen[tid] = p; rows.append((tid, p, m.get('name', '')))
 with open(out, 'w', encoding='utf-8') as f:
     for tid, p, name in rows: f.write(f'{tid}\t{p}\t{name}\n')
 PY
-export GAME=$(python3 -I - "$FWLIST" "$DM/games" "${DM_GAMES_DIR:-}" <<'PY'
-import os, sys
-fwlist, dmg, dmd = sys.argv[1:]
-for row in open(fwlist, encoding='utf-8'):
-    tid = row.split('\t')[0].strip()
-    if (dmd and os.path.isfile(os.path.join(dmd, tid, 'game.tsv'))) or os.path.isfile(os.path.join(dmg, tid, 'game.tsv')):
-        print(tid); raise SystemExit(0)
-for name in sorted(os.listdir(dmg)):
-    if os.path.isfile(os.path.join(dmg, name, 'game.tsv')):
-        print(name); raise SystemExit(0)
-print(open(fwlist, encoding='utf-8').readline().split('\t')[0].strip())
-PY
-)
+export GAME=$(head -1 "$FWLIST" | cut -f1)
 t "shell: $DM_SHELL_NAME ($DM_BUNDLE_ID), games: $(cut -f3 "$FWLIST" | paste -sd, -)"
 
 t "generate Gen/ (shared files, the project)"
 rm -f "$S/Sources" "$S/tools"
 ln -sfn "$SHELL_ROOT/App" "$S/Shell" || die "link Shell"
-ln -sfn "$DM/ios/Sources" "$S/EngineSources" || die "link EngineSources"
 cd "$S" || die "cd $S"
 rm -rf Gen && mkdir -p Gen/dm/font || die "mkdir Gen"
-python3 "$DM/ios/tools/gen_build.py" "$DM/host" Gen > Gen/dm.xcconfig || die "gen_build"
-python3 -I - "$S/EngineSources" "$S/Shell" >> Gen/dm.xcconfig <<'PY' || die "header search paths"
-import sys
-inc = ' '.join(f'"{p}"' for p in sys.argv[1:])
-print(f'HEADER_SEARCH_PATHS = $(inherited) {inc}')
-print('OTHER_LDFLAGS = $(inherited) $(DM_FRAMEWORKS)')
-PY
+: > Gen/dm.xcconfig || die "dm.xcconfig"
 "${FONT_PY:-python3}" "$DM/tools/make_shared_fonts.py" Gen/dm/font "${STD_FONT:-/System/Library/Fonts/Supplemental/Arial Unicode.ttf}" > /dev/null \
   || die "make_shared_fonts.py (pip install fonttools, or FONT_PY=python with fontTools; STD_FONT=a TTF)"
 mkdir -p Gen/Assets.xcassets && printf '{"info":{"author":"xcode","version":1}}\n' > Gen/Assets.xcassets/Contents.json || die "asset catalog"
