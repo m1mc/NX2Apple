@@ -240,8 +240,9 @@ private final class JoinGate: @unchecked Sendable {
 
         let modelA = ShellHostModel(config: box.config(), picker: FakePicker(url: otherUnknown))
         await modelA.pickGameDataNow(Fixtures.orbit)
+        let orbitTitleA = try #require(modelA.details.first { $0.id == Fixtures.orbit }?.game.title)
         #expect(modelA.notice?.contains("another game") == true)
-        #expect(modelA.notice?.contains("not Orbit Fixture") == true)
+        #expect(modelA.notice?.contains("not \(orbitTitleA)") == true)
 
         // Case B: sibling folder named after another installed game's Title ID (`Fixtures.chain` = Chain Fixture).
         let otherKnown = box.root.appendingPathComponent("Drive/LibraryRoot", isDirectory: true)
@@ -251,8 +252,9 @@ private final class JoinGate: @unchecked Sendable {
 
         let modelB = ShellHostModel(config: box.config(), picker: FakePicker(url: otherKnown))
         await modelB.pickGameDataNow(Fixtures.orbit)
+        let orbitTitleB = try #require(modelB.details.first { $0.id == Fixtures.orbit }?.game.title)
         #expect(modelB.notice?.contains("Chain Fixture") == true)
-        #expect(modelB.notice?.contains("not Orbit Fixture") == true)
+        #expect(modelB.notice?.contains("not \(orbitTitleB)") == true)
     }
 
     @Test func scansAllAllowedDepthsAndPrioritizesDeeperTargetMatchOverShallowWrongGame() async throws {
