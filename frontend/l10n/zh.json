@@ -1,12 +1,5 @@
 {
-  "_language": {
-    "locales": [
-      "zh",
-      "chinese"
-    ],
-    "name": "中文",
-    "order": 0
-  },
+  "_language": {"locales": ["zh", "chinese"], "name": "中文", "order": 0},
   "activity.averageSession": "平均 %@",
   "activity.button": "游玩记录",
   "activity.dayCount": "%lld 天",
@@ -1398,6 +1391,7 @@
   "ios.host.noLogYet": "此游戏还没有日志。运行一次后会出现。",
   "ios.host.noManifestFile": "此游戏的文件夹中没有 game.manifest.json。",
   "ios.host.noModules": "清单中未列出任何模块。",
+  "ios.host.noTidFolder": "NX2Apple 内不使用 TID 子目录。请选择 NX2Apple 根目录或该游戏的中文名称目录。",
   "ios.host.noUpdateAddress": "此 App 未设置更新地址。",
   "ios.host.notDmSwitch": "\"%@\" 不是 DM_ 开关。",
   "ios.host.notInGameFolder": "%@ 不在此游戏的文件夹中。请重新安装游戏。",

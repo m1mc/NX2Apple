@@ -1,12 +1,5 @@
 {
-  "_language": {
-    "locales": [
-      "it",
-      "italian",
-      "italiano"
-    ],
-    "name": "Italiano"
-  },
+  "_language": {"locales": ["it", "italian", "italiano"], "name": "Italiano"},
   "activity.averageSession": "Media %@",
   "activity.button": "Diario attività",
   "activity.dayCount": "%lld giorni",
@@ -1398,6 +1391,7 @@
   "ios.host.noLogYet": "Questo gioco non ha ancora un log. Compare dopo che il gioco è stato avviato.",
   "ios.host.noManifestFile": "La cartella di questo gioco non ha un game.manifest.json.",
   "ios.host.noModules": "Il manifest non elenca alcun modulo.",
+  "ios.host.noTidFolder": "Le cartelle con ID titolo non vengono usate in NX2Apple. Scegli invece la cartella NX2Apple o la cartella cinese del gioco.",
   "ios.host.noUpdateAddress": "Per questa app non è impostato alcun indirizzo di aggiornamento.",
   "ios.host.notDmSwitch": "“%@” non è un interruttore DM_.",
   "ios.host.notInGameFolder": "%@ non è nella cartella di questo gioco. Installa di nuovo il gioco.",

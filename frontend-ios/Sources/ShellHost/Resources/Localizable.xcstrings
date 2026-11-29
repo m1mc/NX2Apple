@@ -11905,6 +11905,70 @@
         }
       }
     },
+    "Title ID folders are not used inside NX2Apple. Choose the NX2Apple folder or the game's Chinese folder instead.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Titel-ID-Ordner werden in NX2Apple nicht verwendet. Wähle stattdessen den NX2Apple-Ordner oder den chinesischen Spielordner."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Title ID folders are not used inside NX2Apple. Choose the NX2Apple folder or the game's Chinese folder instead."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No se usan carpetas de ID de título dentro de NX2Apple. Elige la carpeta NX2Apple o la carpeta en chino del juego."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les dossiers d’ID de titre ne sont pas utilisés dans NX2Apple. Choisissez plutôt le dossier NX2Apple ou le dossier chinois du jeu."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le cartelle con ID titolo non vengono usate in NX2Apple. Scegli invece la cartella NX2Apple o la cartella cinese del gioco."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NX2Apple 内ではタイトル ID フォルダは使用しません。代わりに NX2Apple フォルダまたはゲームの中国語フォルダを選択してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NX2Apple 내부에서는 타이틀 ID 폴더를 사용하지 않습니다. 대신 NX2Apple 폴더 또는 게임의 중국어 폴더를 선택하세요."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pastas de ID de título não são usadas dentro do NX2Apple. Escolha a pasta NX2Apple ou a pasta em chinês do jogo."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mappar med titel-ID används inte i NX2Apple. Välj mappen NX2Apple eller spelets kinesiska mapp i stället."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NX2Apple 内不使用 TID 子目录。请选择 NX2Apple 根目录或该游戏的中文名称目录。"
+          }
+        }
+      }
+    },
     "Unavailable": {
       "localizations": {
         "de": {
@@ -12925,70 +12989,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "“%@”中包含未合并的 .nxpart 分片文件。外部文件夹无法直接读取分片，请在“文件”中将它们拷贝到本应用文件夹下的 games/%@ 以自动合并，或使用完整的 romfs.img。"
-          }
-        }
-      }
-    },
-    "Title ID folders are not used inside NX2Apple. Choose the NX2Apple folder or the game's Chinese folder instead.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Titel-ID-Ordner werden in NX2Apple nicht verwendet. Wähle stattdessen den NX2Apple-Ordner oder den chinesischen Spielordner."
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Title ID folders are not used inside NX2Apple. Choose the NX2Apple folder or the game's Chinese folder instead."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No se usan carpetas de ID de título dentro de NX2Apple. Elige la carpeta NX2Apple o la carpeta en chino del juego."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Les dossiers d’ID de titre ne sont pas utilisés dans NX2Apple. Choisissez plutôt le dossier NX2Apple ou le dossier chinois du jeu."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Le cartelle con ID titolo non vengono usate in NX2Apple. Scegli invece la cartella NX2Apple o la cartella cinese del gioco."
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "NX2Apple 内ではタイトル ID フォルダは使用しません。代わりに NX2Apple フォルダまたはゲームの中国語フォルダを選択してください。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "NX2Apple 내부에서는 타이틀 ID 폴더를 사용하지 않습니다. 대신 NX2Apple 폴더 또는 게임의 중국어 폴더를 선택하세요."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pastas de ID de título não são usadas dentro do NX2Apple. Escolha a pasta NX2Apple ou a pasta em chinês do jogo."
-          }
-        },
-        "sv": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mappar med titel-ID används inte i NX2Apple. Välj mappen NX2Apple eller spelets kinesiska mapp i stället."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "NX2Apple 内不使用 TID 子目录。请选择 NX2Apple 根目录或该游戏的中文名称目录。"
           }
         }
       }

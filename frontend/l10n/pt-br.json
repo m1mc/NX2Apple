@@ -1,12 +1,5 @@
 {
-  "_language": {
-    "locales": [
-      "pt-br",
-      "pt",
-      "portuguese"
-    ],
-    "name": "Português (Brasil)"
-  },
+  "_language": {"locales": ["pt-br", "pt", "portuguese"], "name": "Português (Brasil)"},
   "activity.averageSession": "Média %@",
   "activity.button": "Registro de atividade",
   "activity.dayCount": "%lld dias",
@@ -1398,6 +1391,7 @@
   "ios.host.noLogYet": "Este jogo ainda não tem registro. Ele aparece depois que o jogo rodar.",
   "ios.host.noManifestFile": "A pasta deste jogo não tem game.manifest.json.",
   "ios.host.noModules": "O manifesto não lista nenhum módulo.",
+  "ios.host.noTidFolder": "Pastas de ID de título não são usadas dentro do NX2Apple. Escolha a pasta NX2Apple ou a pasta em chinês do jogo.",
   "ios.host.noUpdateAddress": "Não há endereço de atualização configurado para este app.",
   "ios.host.notDmSwitch": "“%@” não é uma chave DM_.",
   "ios.host.notInGameFolder": "%@ não está na pasta deste jogo. Instale o jogo de novo.",

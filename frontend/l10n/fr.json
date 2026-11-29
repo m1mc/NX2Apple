@@ -1,12 +1,5 @@
 {
-  "_language": {
-    "locales": [
-      "fr",
-      "french"
-    ],
-    "name": "Français",
-    "order": 4
-  },
+  "_language": {"locales": ["fr", "french"], "name": "Français", "order": 4},
   "activity.averageSession": "Moyenne %@",
   "activity.button": "Journal d’activité",
   "activity.dayCount": "%lld jours",
@@ -1398,6 +1391,7 @@
   "ios.host.noLogYet": "Ce jeu n’a pas encore de journal. Il apparaît une fois le jeu lancé.",
   "ios.host.noManifestFile": "Le dossier de ce jeu n’a pas de game.manifest.json.",
   "ios.host.noModules": "Le manifeste ne liste aucun module.",
+  "ios.host.noTidFolder": "Les dossiers d’ID de titre ne sont pas utilisés dans NX2Apple. Choisissez plutôt le dossier NX2Apple ou le dossier chinois du jeu.",
   "ios.host.noUpdateAddress": "Aucune adresse de mise à jour n’est configurée pour cette app.",
   "ios.host.notDmSwitch": "« %@ » n’est pas un réglage DM_.",
   "ios.host.notInGameFolder": "%@ n’est pas dans le dossier de ce jeu. Réinstallez le jeu.",

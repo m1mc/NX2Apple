@@ -1,12 +1,5 @@
 {
-  "_language": {
-    "locales": [
-      "ko",
-      "korean",
-      "한국어"
-    ],
-    "name": "한국어"
-  },
+  "_language": {"locales": ["ko", "korean", "한국어"], "name": "한국어"},
   "activity.averageSession": "평균 %@",
   "activity.button": "플레이 기록",
   "activity.dayCount": "%lld일",
@@ -1398,6 +1391,7 @@
   "ios.host.noLogYet": "이 게임에는 아직 로그가 없습니다. 게임을 실행한 뒤에 나타납니다.",
   "ios.host.noManifestFile": "이 게임 폴더에 game.manifest.json이 없습니다.",
   "ios.host.noModules": "매니페스트에 모듈이 나열되어 있지 않습니다.",
+  "ios.host.noTidFolder": "NX2Apple 내부에서는 타이틀 ID 폴더를 사용하지 않습니다. 대신 NX2Apple 폴더 또는 게임의 중국어 폴더를 선택하세요.",
   "ios.host.noUpdateAddress": "이 앱에는 업데이트 주소가 설정되어 있지 않습니다.",
   "ios.host.notDmSwitch": "“%@”은(는) DM_ 스위치가 아닙니다.",
   "ios.host.notInGameFolder": "%@이(가) 이 게임의 폴더에 없습니다. 게임을 다시 설치하세요.",

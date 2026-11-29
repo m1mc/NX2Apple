@@ -1,12 +1,5 @@
 {
-  "_language": {
-    "locales": [
-      "sv",
-      "swedish"
-    ],
-    "name": "Svenska",
-    "order": 2
-  },
+  "_language": {"locales": ["sv", "swedish"], "name": "Svenska", "order": 2},
   "activity.averageSession": "Snitt %@",
   "activity.button": "Aktivitetslogg",
   "activity.dayCount": "%lld dagar",
@@ -1398,6 +1391,7 @@
   "ios.host.noLogYet": "Spelet har ingen logg ännu. Den visas när spelet har körts.",
   "ios.host.noManifestFile": "Spelets mapp har ingen game.manifest.json.",
   "ios.host.noModules": "Manifestet listar inga moduler.",
+  "ios.host.noTidFolder": "Mappar med titel-ID används inte i NX2Apple. Välj mappen NX2Apple eller spelets kinesiska mapp i stället.",
   "ios.host.noUpdateAddress": "Ingen uppdateringsadress är inställd för appen.",
   "ios.host.notDmSwitch": "”%@” är ingen DM_-växel.",
   "ios.host.notInGameFolder": "%@ finns inte i spelets mapp. Installera spelet igen.",

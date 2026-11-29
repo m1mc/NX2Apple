@@ -1,11 +1,5 @@
 {
-  "_language": {
-    "locales": [
-      "ja",
-      "japanese"
-    ],
-    "name": "日本語"
-  },
+  "_language": {"locales": ["ja", "japanese"], "name": "日本語"},
   "activity.averageSession": "平均 %@",
   "activity.button": "プレイ記録",
   "activity.dayCount": "%lld日間",
@@ -1397,6 +1391,7 @@
   "ios.host.noLogYet": "このゲームにはまだログがありません。ゲームを実行すると表示されます。",
   "ios.host.noManifestFile": "このゲームのフォルダに game.manifest.json がありません。",
   "ios.host.noModules": "マニフェストにモジュールが記載されていません。",
+  "ios.host.noTidFolder": "NX2Apple 内ではタイトル ID フォルダは使用しません。代わりに NX2Apple フォルダまたはゲームの中国語フォルダを選択してください。",
   "ios.host.noUpdateAddress": "このアプリにはアップデートのアドレスが設定されていません。",
   "ios.host.notDmSwitch": "\"%@\" は DM_ スイッチではありません。",
   "ios.host.notInGameFolder": "%@ がこのゲームのフォルダにありません。ゲームをもう一度インストールしてください。",

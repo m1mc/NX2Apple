@@ -1,11 +1,5 @@
 {
-  "_language": {
-    "locales": [
-      "en"
-    ],
-    "name": "English",
-    "order": 1
-  },
+  "_language": {"locales": ["en"], "name": "English", "order": 1},
   "activity.averageSession": "Average %@",
   "activity.button": "Activity Log",
   "activity.dayCount": "%lld days",
@@ -1397,6 +1391,7 @@
   "ios.host.noLogYet": "This game has no log yet. It appears after the game has run.",
   "ios.host.noManifestFile": "This game's folder has no game.manifest.json.",
   "ios.host.noModules": "The manifest lists no modules.",
+  "ios.host.noTidFolder": "Title ID folders are not used inside NX2Apple. Choose the NX2Apple folder or the game's Chinese folder instead.",
   "ios.host.noUpdateAddress": "No update address is set up for this app.",
   "ios.host.notDmSwitch": "\"%@\" is not a DM_ switch.",
   "ios.host.notInGameFolder": "%@ is not in this game's folder. Install the game again.",
