@@ -6,15 +6,14 @@ Subject: [PATCH] feat(engine): fix metal mesh shader emulation, blend
 
 Upstream-Status: pending
 Reason: fix metal mesh shader emulation on pre-Apple9, blend constant attachment filtering, offline EOS SDK stub, trailer chain compatibility fallback and startup CAMetalLayer clear
-Issue: none
-
+Issue: LNPANDY/NX2Apple#428
 ---
- dm/gfx/nvn/msl_mount.c      |  20 +-
- dm/gfx/nvn/nvn_geometry.inc |  51 +++--
- dm/gfx/nvn/nvn_mtl.m        | 396 +++++++++++++++++++++++++++++++-----
- dm/host/hle_ro.c            |  65 +++++-
+ dm/gfx/nvn/msl_mount.c      |  20 ++-
+ dm/gfx/nvn/nvn_geometry.inc |  47 +++--
+ dm/gfx/nvn/nvn_mtl.m        | 347 ++++++++++++++++++++++++++++++++----
+ dm/host/hle_ro.c            |  65 ++++++-
  dm/ios/Sources/front_ios.m  |  24 ++-
- 5 files changed, 488 insertions(+), 68 deletions(-)
+ 5 files changed, 452 insertions(+), 51 deletions(-)
 
 diff --git a/dm/gfx/nvn/msl_mount.c b/dm/gfx/nvn/msl_mount.c
 index 4167f1c..e30d887 100644
@@ -48,10 +47,10 @@ index 4167f1c..e30d887 100644
  
  __attribute__((visibility("hidden"))) int dm_msl_trailer_info(dm_msl_footer *out_footer) {
 diff --git a/dm/gfx/nvn/nvn_geometry.inc b/dm/gfx/nvn/nvn_geometry.inc
-index f195895..bb92d4c 100644
+index ade6806..b5cb75e 100644
 --- a/dm/gfx/nvn/nvn_geometry.inc
 +++ b/dm/gfx/nvn/nvn_geometry.inc
-@@ -759,27 +759,37 @@ static void mesh_scratch_bind(id<MTL4RenderCommandEncoder> en) {
+@@ -783,16 +783,13 @@ static void mesh_scratch_bind(id<MTL4RenderCommandEncoder> en) {
      if (over) RED_ONCE(173, "mesh scratch: %u mesh groups found none of the %u slices free and drew nothing (dmsh_abi.h DMSH_MESH_SCRATCH_*: the GPU ran more groups at once than the pool was sized for)", over, head[DMSH_MESH_SCRATCH_MASK] + 1);
      enc_r_vbuf(en, DMSH_MESH_SCRATCH_SLOT, gpu);   // the mesh function's stage array (the table persists; enc_r_vbuf skips an unchanged address)
  }
@@ -67,6 +66,10 @@ index f195895..bb92d4c 100644
 -    za_check(draw_gpu, "object table slot", DMSH_MESH_DRAW_SLOT);
 -    if (rec_on()) rec_table_op(RO_T_ADDR, g_ot, draw_gpu, DMSH_MESH_DRAW_SLOT); else [g_ot setAddress:draw_gpu atIndex:DMSH_MESH_DRAW_SLOT];
      args_dirty(4); encode_args(en, ms, 4, 1);
+     if (mtk_spill(ts)) {   // the task's payload slices: word 0 their count, the slices from word 4 (mesh_tasks_draw drained indirect draws, so g_mtk.count is exact)
+         uint64_t slice = ((uint64_t)ts->mesh_payload + 15u) & ~15ull;
+@@ -807,14 +804,27 @@ static void mtk_encode(id<MTLRenderCommandEncoder> en_) {
+     }
      // A task shader's threadgroups are the draw's workgroups; with no task, the object function's are blocks of DMSH_MESH_GRID of them (mdx_mask writes their count at +16)
      MTLSize to = MTLSizeMake(ts ? ts->mesh_threads : 1, 1, 1), tm = MTLSizeMake(ms->mesh_threads, 1, 1);
 -    if (g_mtk.ind) za_check(g_mtk.ind, "indirect mesh draw record", -1);
@@ -98,21 +101,14 @@ index f195895..bb92d4c 100644
  static void mesh_tasks_draw(const p_draw *dw) {
      if (!S.prog || (!dw->ind && dw->count <= 0)) return;
      // Diagnostic DM_NVN_SKIP_MESH=1 (off by default): drops every task / mesh draw, as DM_NVN_SKIP_FS drops draws by fragment shader, to measure what they cost in all (the picture is wrong)
-@@ -790,17 +800,29 @@ static void mesh_tasks_draw(const p_draw *dw) {
-     if (ts && ts->mesh_kind != 1) ts = nil;
-     if (!ms || ms->mesh_kind != 2 || !ms->fn || (ts ? !ts->fn : !ms->mesh_notask || !ms->mesh_obj)) {
-         RED_ONCE(150, "DrawMeshTasks without its task and mesh shaders (task %s mesh %s): draw skipped", ts ? ts->key : "-", ms ? ms->key : "-"); return; }
-+    if (!mtk_ind_gpu() && ts && ts->mesh_payload > 256) return;
-     image_prepare(pr, 1u << 3 | 1u << 4);
-     if (g_nubd && (g_enc || ubd_lazy()) && ((ts && ubd_conflict_sh(ts, 3)) || ubd_conflict_sh(ms, 4))) { g_ubd_conflicts++; rp_end(); ubd_land(); }   // as draw_ does for its stages
-     NvProg *raster = pr->geo_lean_raster;   // the pixel stage alone
-     if (!raster || raster->sh[1] != pr->sh[1] || raster->sh[0]) { raster = [NvProg new]; raster->sh[1] = pr->sh[1]; pr->geo_lean_raster = raster; }
-+    uint32_t first = (uint32_t)dw->first, count = (uint32_t)dw->count;
-     uint64_t ind = 0, ind_rec = 0;
--    if (dw->ind) { void *mb; uint64_t mo;
+@@ -847,11 +857,21 @@ static void mesh_tasks_draw(const p_draw *dw) {
+         uint64_t slice = ((uint64_t)ts->mesh_payload + 15u) & ~15ull;
+         if ((uint64_t)count > (g_dev.maxBufferLength - (4u << 20)) / slice) {
+             RED_ONCE(177, "DrawMeshTasks of %s: %u workgroups of %llu-byte payload exceed Metal's largest buffer; skipped", ts->key, count, (unsigned long long)slice); return; }
+-    } else if (dw->ind) { void *mb; uint64_t mo;
 -        if (!mdx_find(dw->ind, dw->ind, &ind)) { mdx_run(dw, NULL); if (!mdx_find(dw->ind, dw->ind, &ind)) ind = 0; }
 -        if (!ind || !mtl_gpu_addr(dw->ind, 8, &mb, &mo, &ind_rec)) { RED_ONCE(154, "DrawMeshTasksIndirect record at %#llx is in no memory pool: draw skipped", (unsigned long long)dw->ind); return; }
-+    if (dw->ind) {
++    } else if (dw->ind) {
 +        if (!mtk_ind_gpu()) {
 +            if (g_mtk_ind_mdx != g_mdx_epoch || g_mtk_ind_vwr != g_vbuf_write_epoch || ubd_hits(dw->ind, dw->ind + 8) || pend_hits(dw->ind, 8) || nvn_sparse_alias(dw->ind, dw->ind + 8)) {
 +                mdi_wait(); g_mtk_ind_mdx = g_mdx_epoch; g_mtk_ind_vwr = g_vbuf_write_epoch;
@@ -126,14 +122,12 @@ index f195895..bb92d4c 100644
 +            if (!ind || !mtl_gpu_addr(dw->ind, 8, &mb, &mo, &ind_rec)) { RED_ONCE(154, "DrawMeshTasksIndirect record at %#llx is in no memory pool: draw skipped", (unsigned long long)dw->ind); return; }
 +        }
      }
--    PD("m %llu mesh tasks task=%s mesh=%s fs=%s first=%d count=%d indirect=%#llx", g_stat_pass + !g_enc, ts ? ts->key : "-", ms->key, pr->sh[1] ? pr->sh[1]->key : "-", dw->first, dw->count, (unsigned long long)dw->ind);   // the draw_ below is a stand-in triangle
--    g_mtk.on = 1; g_mtk.miss = 0; g_mtk.ts = ts; g_mtk.ms = ms; g_mtk.first = (uint32_t)dw->first; g_mtk.count = (uint32_t)dw->count;
+-    PD("m %llu mesh tasks task=%s mesh=%s fs=%s first=%d count=%d indirect=%#llx", g_stat_pass + !g_enc, ts ? ts->key : "-", ms->key, pr->sh[1] ? pr->sh[1]->key : "-", (int)first, (int)count, (unsigned long long)dw->ind);   // the draw_ below is a stand-in triangle
 +    PD("m %llu mesh tasks task=%s mesh=%s fs=%s first=%u count=%u indirect=%#llx", g_stat_pass + !g_enc, ts ? ts->key : "-", ms->key, pr->sh[1] ? pr->sh[1]->key : "-", first, count, (unsigned long long)dw->ind);   // the draw_ below is a stand-in triangle
-+    g_mtk.on = 1; g_mtk.miss = 0; g_mtk.ts = ts; g_mtk.ms = ms; g_mtk.first = first; g_mtk.count = count;
+     g_mtk.on = 1; g_mtk.miss = 0; g_mtk.ts = ts; g_mtk.ms = ms; g_mtk.first = first; g_mtk.count = count;
      g_mtk.ind = ind; g_mtk.ind_rec = ind_rec;
      g_geo_program = raster;
-     p_draw triangle = {.prim = 4, .count = 3, .instances = 1};
-@@ -1365,6 +1387,7 @@ static void geo_teardown(void) {
+@@ -1442,6 +1462,7 @@ static void geo_teardown(void) {
      g_geo_mesh = (typeof(g_geo_mesh)){0};
      g_mrun = (typeof(g_mrun)){0};
      g_mtk = (typeof(g_mtk)){0};
@@ -142,10 +136,10 @@ index f195895..bb92d4c 100644
      g_geo_program = nil;
      for (int i = 0; i < 3; i++) g_geo_lean_k[i] = nil;
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index 098e95f..78569f3 100644
+index 9398972..c02da77 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
-@@ -149,9 +149,155 @@ static id compile_done(id result, NSError *error, NSError **out) {
+@@ -161,9 +161,155 @@ static id compile_done(id result, NSError *error, NSError **out) {
          userInfo:@{NSLocalizedDescriptionKey: [NSString stringWithFormat:@"missing %@ function", stage]}];
      return nil;
  }
@@ -302,12 +296,13 @@ index 098e95f..78569f3 100644
  }
  static id<MTLRenderPipelineState> dev_mps(MTLMeshRenderPipelineDescriptor *d, NSError **out) {
      // A mesh pipeline requires a fragment function even for depth-only rendering (mtk_nop_fragment).
-@@ -6713,11 +6859,14 @@ static int clear_rect_zero(int i) {
+@@ -8552,12 +8698,15 @@ static int clear_rect_zero(int i) {
  static os_unfair_lock g_rmu = OS_UNFAIR_LOCK_INIT;
  // ---------- Shader mapping table: Switch control section hash → PC metallib (produced by dm/gfx/tools/shader_map.py) ----------
  static NSMutableDictionary<NSString *, NSString *> *g_shmap;
 -static NSString *g_shmap_path, *g_msl_dir;
 +static NSString *g_shmap_path, *g_msl_dir, *g_msl_root;
+ #include "nvn_live.inc"
  // The library may be one file beside its folder, b-<chain>.img (dm/tools/shader_lib.py, msl_image.h), read in place. Each file comes from the folder first: what a partial dmsh_build.py run rebuilt goes
  // over the image, a build folder from before the image works as it did, and a host running from a folder goes on when a build packs it (the image is whole before the folder goes). So the image is
  // opened at the first file the folder lacks, and tried again each time while it is not there. img: the image the entry is in
@@ -318,7 +313,7 @@ index 098e95f..78569f3 100644
  static pthread_mutex_t g_msl_img_lock = PTHREAD_MUTEX_INITIALIZER;
  static const img_ent *msl_image_file(NSString *path, romfs_img **img) {
      if (!g_msl_dir || path.length <= g_msl_dir.length || ![path hasPrefix:g_msl_dir]) return NULL;   // a .metallib from elsewhere (the tests' lib_from_file)
-@@ -6730,12 +6879,45 @@ static int clear_rect_zero(int i) {
+@@ -8570,12 +8719,45 @@ static int clear_rect_zero(int i) {
          }
          pthread_mutex_unlock(&g_msl_img_lock);
      }
@@ -366,7 +361,7 @@ index 098e95f..78569f3 100644
  }
  static NSData *msl_data(NSString *path) {   // a file of the library, nil when it has none
      NSData *d = [NSData dataWithContentsOfFile:path];
-@@ -6763,15 +6945,16 @@ static int clear_rect_zero(int i) {
+@@ -8607,15 +8789,16 @@ static int clear_rect_zero(int i) {
  static void shmap_read(void);
  static void warm_start(void);
  // The shader map, the library directory and its tables, read once from any thread (the prefetch, mtl_prog_prefetch, runs on the game's threads)
@@ -383,16 +378,18 @@ index 098e95f..78569f3 100644
  // once; inside the dispatch_once that call re-entered it and libdispatch aborted (Tears of the Kingdom and Pokémon Scarlet at boot, chain d0e99bd4b2fe)
 -static void shmap_load(void) { shmap_read_once(); static int warmed; if (!warmed) { warmed = 1; warm_start(); } }
 +static void shmap_load(void) { shmap_read_once(); if (!g_shmap_warmed) { g_shmap_warmed = 1; warm_start(); } }
- static void shmap_read(void) {
-     if (g_shmap) return;
-     const char *e = getenv("DM_NVN_SHMAP");
-@@ -6787,15 +6970,44 @@ static void shmap_read(void) {
+ // c1_full.tsv / cb_extent.tsv header match: exact "# chain b-<V> inputs <digest>", or followed by a space (older tables with a clock stamp)
+ static BOOL table_head_ok(NSString *head, NSString *want) {
+     if (!head) return NO;
+@@ -8636,15 +8819,46 @@ static void shmap_read(void) {
+     }
      g_shmap_path = path;
      const char *m = getenv("DM_MSL_DIR");
-     NSString *msl_root = m ? @(m) : [NSString stringWithFormat:@"%s%s/build/cache/metal_shader_cache", getenv("DM_ROOT") ?: (getenv("HOME") ?: ""), getenv("DM_ROOT") ? "" : "/dm-work"];
--    // Library directory = <DM_MSL_DIR or default cache>/b-<translation chain version>: the version comes from dm/gfx/nvn/dmsh_chain.h (tools/dmsh_chain.py), one for every game; a host built from an old source tree only accepts libraries of the old version
++    NSString *msl_root = m ? @(m) : [NSString stringWithFormat:@"%s%s/build/cache/metal_shader_cache", getenv("DM_ROOT") ?: (getenv("HOME") ?: ""), getenv("DM_ROOT") ? "" : "/dm-work"];
 +    g_msl_root = msl_root;
-     g_msl_dir = [NSString stringWithFormat:@"%@/b-%s", msl_root, DMSH_CHAIN];
+     // Library directory = <DM_MSL_DIR or default cache>/b-<translation chain version>: the version comes from dm/gfx/nvn/dmsh_chain.h (tools/dmsh_chain.py), one for every game; a host built from an old source tree only accepts libraries of the old version
+-    g_msl_dir = [NSString stringWithFormat:@"%@/b-%s", m ? @(m) : [NSString stringWithFormat:@"%s%s/build/cache/metal_shader_cache", getenv("DM_ROOT") ?: (getenv("HOME") ?: ""), getenv("DM_ROOT") ? "" : "/dm-work"], DMSH_CHAIN];
++    g_msl_dir = [NSString stringWithFormat:@"%@/b-%s", msl_root, DMSH_CHAIN];
      if (![NSFileManager.defaultManager fileExistsAtPath:g_msl_dir]) {
          NSString *image = [g_msl_dir stringByAppendingString:@".img"];
 -        dm_msl_footer tf;
@@ -437,32 +434,23 @@ index 098e95f..78569f3 100644
      }
      // The library's stamp (inputs.tsv, written by a full dmsh_build.py run): the game and the digest of the profile inputs it was built from. The chain version is the same for every
      // game and every state of a profile's tables, so the stamp is what ties c1_full.tsv / cb_extent.tsv to these libraries: each names the inputs of the library it was made from
-@@ -6812,7 +7024,14 @@ static void shmap_read(void) {
+@@ -8661,7 +8875,14 @@ static void shmap_read(void) {
      NSString *ct = cp ? [NSString stringWithContentsOfFile:cp encoding:NSUTF8StringEncoding error:nil] : nil;
      NSString *head = ct ? [[ct componentsSeparatedByString:@"\n"] firstObject] : nil;
-     NSString *want = [NSString stringWithFormat:@"# chain b-%s inputs %@ ", DMSH_CHAIN, st_inputs ?: @"-"];   // a library without a stamp matches no table
--    if (!head || ![head hasPrefix:want]) {
-+    BOOL head_match = (head && [head hasPrefix:want]);
+     NSString *want = [NSString stringWithFormat:@"# chain b-%s inputs %@", DMSH_CHAIN, st_inputs ?: @"-"];   // a library without a stamp matches no table
+-    if (!table_head_ok(head, want)) {
++    BOOL head_match = table_head_ok(head, want);
 +    if (!head_match && head && [head hasPrefix:@"# chain b-"]) {
-+        for (NSString *fb in @[@"df1800562702", @"d254f45e8002", @"95ba69b5403e", @"78b172356c89"]) {
-+            NSString *wantFb = [NSString stringWithFormat:@"# chain b-%@ inputs %@ ", fb, st_inputs ?: @"-"];
-+            if ([head hasPrefix:wantFb]) { head_match = YES; break; }
++        for (NSString *fb in @[@"ce42b3f44d72", @"df1800562702", @"d254f45e8002", @"95ba69b5403e", @"78b172356c89"]) {
++            NSString *wantFb = [NSString stringWithFormat:@"# chain b-%@ inputs %@", fb, st_inputs ?: @"-"];
++            if (table_head_ok(head, wantFb)) { head_match = YES; break; }
 +        }
 +    }
 +    if (!head_match) {
          MLOG("[RED] c1_full.tsv is stale or missing (its header must name this library's chain and inputs; a full dmsh_build.py run makes it); every c1 gets its own 64 KiB");
      } else {
          g_c1_full_valid = 1; g_c1_full = [NSMutableSet set];
-@@ -6831,7 +7050,7 @@ static void shmap_read(void) {
-     MLOG("shader route B (translated Switch originals): shader map %lu entries (%s), metallib directory %s", (unsigned long)g_shmap.count, path.UTF8String, g_msl_dir.UTF8String);
- }
- 
--@interface NvShader : NSObject { @public id<MTLFunction> fn, tf_fn, discard_fn, fn_d, geo_fn; NSString *u_name; id<MTLLibrary> ulib; NSMutableDictionary *ufn; int u_side, ulib_state, u_alpha, u_logic;   // u_name: the typed-output entry point (dmsh_entry.py fs_uint), nil when the shader has none; in the side library <key>_bx when u_side, else in its own (ulib: that library, loaded on first need when u_side; ulib_state as afn_state); ufn: it specialized per pipeline's target classes, alpha test and logic operation (typed_fn); u_alpha / u_logic: it holds those two (the reflection's entry_u_alpha, entry_u_logic); fn_d: the dual-source one (dmsh_entry.py fs_dual)
-+@interface NvShader : NSObject { @public id<MTLFunction> fn, tf_fn, discard_fn, fn_d, geo_fn; NSString *u_name; id<MTLLibrary> ulib; NSMutableDictionary *ufn; int u_side, ulib_state, u_alpha, u_logic, u_fc;   // u_name: the typed-output entry point (dmsh_entry.py fs_uint), nil when the shader has none; in the side library <key>_bx when u_side, else in its own (ulib: that library, loaded on first need when u_side; ulib_state as afn_state); ufn: it specialized per pipeline's target classes, alpha test and logic operation (typed_fn); u_alpha / u_logic: it holds those two (the reflection's entry_u_alpha, entry_u_logic); u_fc: 1 per-target dm_ui* constants, 2 legacy all-uint main0_u; fn_d: the dual-source one (dmsh_entry.py fs_dual)
-     id<MTLLibrary> xlib; int xlib_state;   // the side library <key>_bx, loaded once on first need (bx_lib) for at_fn, lo_fn and typed_fn
-     uint16_t tf_stride[4]; uint32_t cb_ext[16], sb_ro; nvn_refl rf; id<MTLArgumentEncoder> ae; NSUInteger arg_len; int stage, layer_out; const char *builtin; uint64_t logged; char key[24]; id<MTLBuffer> c1buf; uint64_t c1_gpu; size_t c1off;
-     NSDictionary *rtMetadata;   // immutable RT runtime/catalog JSON, present only for the universal RT library
-@@ -7145,12 +7364,23 @@ @implementation FnOff @end
+@@ -9092,12 +9313,23 @@ @implementation FnOffSet @end
      id n = [side isKindOfClass:[NSDictionary class]] ? ((NSDictionary *)side)[key] : nil;
      return [n isKindOfClass:[NSString class]] && [n length] ? n : own;
  }
@@ -487,25 +475,16 @@ index 098e95f..78569f3 100644
          NvShader *o = [NvShader new]; o->stage = 2; o->lay_loc = -1; strlcpy(o->key, pc.UTF8String, sizeof o->key);
          o->gs_loc = [j[@"gs_slice"][@"loc"] intValue]; o->gs_comp = [[j[@"gs_slice"][@"comp"] description] UTF8String][0];
          return o;
-@@ -7159,7 +7389,7 @@ @implementation FnOff @end
+@@ -9106,7 +9338,7 @@ @implementation FnOffSet @end
      NSString *lp = [NSString stringWithFormat:@"%@/%@.metallib", g_msl_dir, pc];
      id<MTLLibrary> lib = lib_from_file(lp, &e);
-     if (!lib || !j) { MLOG("[RED] failed to load shader %s: %s", pc.UTF8String, e ? e.localizedDescription.UTF8String : "no reflection json"); return nil; }
+     if (!lib || !j) { MLOG("[RED] failed to load shader %s: %s", pc.UTF8String, e ? e.localizedDescription.UTF8String : "no reflection json"); shader_missing_note(pc.UTF8String); return nil; }
 -    if (![j[@"chain"] isEqual:@DMSH_CHAIN]) { MLOG("[RED] shader %s has translation chain version %s, but this host expects %s", pc.UTF8String, [[j[@"chain"] description] UTF8String], DMSH_CHAIN); return nil; }
 +    if (!chain_compat_check(j[@"chain"])) { MLOG("[RED] shader %s has translation chain version %s, but this host expects %s", pc.UTF8String, [[j[@"chain"] description] UTF8String], DMSH_CHAIN); return nil; }
      if (layer && !j[@"entry_layer"]) { MLOG("[RED] vertex shader %s has no layer entry points", pc.UTF8String); return nil; }
      NvShader *o = [NvShader new]; o->gs_loc = o->lay_loc = -1;
      if (stage == NVN_RT_RESOURCE_STAGE && [j[@"rt"] isKindOfClass:NSDictionary.class]) o->rtMetadata = [j[@"rt"] copy];
-@@ -7232,7 +7462,7 @@ @implementation FnOff @end
-     }
-     if (stage == 1 && [j[@"entry_u"] isKindOfClass:NSString.class]) { o->u_name = j[@"entry_u"]; o->u_side = [j[@"entry_u_side"] boolValue];   // in the side library: looked up when a pipeline takes it (typed_fn)
-         o->u_alpha = [j[@"entry_u_alpha"] boolValue]; o->u_logic = [j[@"entry_u_logic"] boolValue];
--        if (!o->u_side) { o->ulib = lib; o->ulib_state = 1; if (![lib newFunctionWithName:o->u_name]) { MLOG("[RED] shader %s: no typed-output entry point %s in its library", pc.UTF8String, o->u_name.UTF8String); o->u_name = nil; } } }
-+        if (!o->u_side) { o->ulib = lib; o->ulib_state = 1; if (![lib.functionNames containsObject:o->u_name]) { MLOG("[RED] shader %s: no typed-output entry point %s in its library", pc.UTF8String, o->u_name.UTF8String); o->u_name = nil; } } }
-     if (stage == 1 && j[@"entry_d"]) { o->fn_d = fn4_note([lib newFunctionWithName:j[@"entry_d"]], lib, j[@"entry_d"], nil); if (!o->fn_d) MLOG("[RED] shader %s: no dual-source entry point %s in its library", pc.UTF8String, [j[@"entry_d"] UTF8String]); }
-     if (o->fn.functionConstantsDictionary.count) {   // a compute shader's pipeline is looked up by this specialized descriptor too (cps_new); the MTLDevice builds it from fn_dev's
-         NSError *fe = nil; MTLFunctionConstantValues *cv = [MTLFunctionConstantValues new];
-@@ -8303,7 +8533,7 @@ @implementation NvArena @end
+@@ -10478,7 +10710,7 @@ @implementation NvArena @end
      if (r) { if (r == g_arena_next) g_arena_next = nil; [g_arenas removeObjectIdenticalTo:r]; r->fence = 0; r->used = 0; return r; }
      NvArena *a = [NvArena new]; a->buf = [g_dev newBufferWithLength:MAX(minimum, 4u << 20) options:MTLResourceStorageModeShared];
      if (!a->buf) MDIE("cannot allocate %zu bytes of frame scratch", minimum);
@@ -514,65 +493,16 @@ index 098e95f..78569f3 100644
  }
  // Arenas above ARENA_KEEP bytes are scratch for large one-off work (a geometry draw's capture, up to 256 MB each). They are kept for reuse while that work goes on and released once
  // none has been used for ARENA_IDLE submissions: OCTOPATH TRAVELER II draws a 129,032-triangle mesh through a geometry shader now and then in its battles (nvn_geometry.inc geo_split,
-@@ -9377,16 +9607,35 @@ static int fn_args_match(NvShader *fs, id<MTLFunction> f) {   // a side entry po
- // loaded with the first set. The lock covers the cache only: two threads may both specialize a set, and the first one stored is kept
- static id<MTLFunction> typed_fn(NvShader *fs, uint32_t cls, int at, int lo, uint32_t targets) {
-     if (!fs->u_name || (at && !fs->u_alpha) || (lo && !fs->u_logic)) return nil;
--    NSNumber *key = @((uint64_t)cls | (uint64_t)!!at << 16 | (uint64_t)!!lo << 17 | (uint64_t)(lo ? targets & 0xff : 0) << 24);
-+    NSNumber *key = @((uint64_t)cls | (uint64_t)!!at << 16 | (uint64_t)!!lo << 17 | (uint64_t)(targets & 0xff) << 24);
+@@ -11785,7 +12017,7 @@ static int fn_args_match(NvShader *fs, id<MTLFunction> f) {   // a side entry po
+     NSNumber *key = @((uint64_t)cls | (uint64_t)!!at << 16 | (uint64_t)!!lo << 17 | (uint64_t)!!du << 18 | (uint64_t)(lo ? targets & 0xff : 0) << 24);
      os_unfair_lock_lock(&g_u_lock); id f = fs->ufn[key]; os_unfair_lock_unlock(&g_u_lock);
      if (!f) {
 -        NSError *e = nil; const char *why = NULL;
 +        NSError *e = nil; const char *why = NULL; int silent_skip = 0;
          if (!fs->ulib_state) { id<MTLLibrary> lib = bx_lib(fs, &e); os_unfair_lock_lock(&g_u_lock); int first = !fs->ulib_state; if (first) { fs->ulib = lib; fs->ulib_state = lib ? 1 : 2; } os_unfair_lock_unlock(&g_u_lock);
-             static _Atomic int n; int k = first && lib ? atomic_fetch_add(&n, 1) + 1 : 0; if (k && (k <= 3 || !(k & (k - 1)))) MLOG("typed outputs: side library of %s loaded for target classes 0x%x (%d shaders so far)", fs->key, cls, k); }
--        if (!fs->ulib) why = "no side library";
--        else if (!(f = side_spec(fs->ulib, fs->u_name, cls, at, lo, lo ? targets : 0, &e))) why = "it did not specialize";
--        else if (!fn_args_match(fs, f)) why = "its argument buffer differs from the base library's";
--        if (why) { MLOG("[RED] shader %s: its typed-output entry point is not usable for target classes 0x%x, alpha test %d, logic operation %d (%s%s%s)", fs->key, cls, at, lo, why, e ? ": " : "", e ? e.localizedDescription.UTF8String : ""); f = NSNull.null; }
-+        if (fs->ulib && !fs->u_fc) {
-+            id<MTLFunction> raw_u = [fs->ulib newFunctionWithName:fs->u_name];
-+            NSDictionary<NSString *, MTLFunctionConstant *> *fcd = raw_u.functionConstantsDictionary;
-+            int has_fc = 0;
-+            for (int i = 0; i < 8 && !has_fc; i++) if (fcd[[NSString stringWithFormat:@"dm_ui%d", i]]) has_fc = 1;
-+            os_unfair_lock_lock(&g_u_lock); if (!fs->u_fc) fs->u_fc = has_fc ? 1 : 2; os_unfair_lock_unlock(&g_u_lock);
-+        }
-+        if (fs->ulib && fs->u_fc == 2) {
-+            if (at || lo || (cls & 0xff00)) silent_skip = 1;
-+            for (int i = 0; i < 8 && !silent_skip; i++) {
-+                if (!(targets >> i & 1)) continue;
-+                int decl_any = fs->rf.fcols_known ? (((fs->rf.fcols | fs->rf.ucols | fs->rf.scols) >> i) & 1) : (!fs->rf.color_known || ((fs->rf.color_mask >> i) & 1));
-+                if (decl_any && !((cls >> i) & 1)) silent_skip = 1;
-+            }
-+        }
-+        if (silent_skip) {
-+            f = NSNull.null;
-+        } else {
-+            if (!fs->ulib) why = "no side library";
-+            else if (!(f = side_spec(fs->ulib, fs->u_name, cls, at, lo, lo ? targets : 0, &e))) why = "it did not specialize";
-+            else if (!fn_args_match(fs, f)) why = "its argument buffer differs from the base library's";
-+            if (why) { MLOG("[RED] shader %s: its typed-output entry point is not usable for target classes 0x%x, alpha test %d, logic operation %d (%s%s%s)", fs->key, cls, at, lo, why, e ? ": " : "", e ? e.localizedDescription.UTF8String : ""); f = NSNull.null; }
-+        }
-         os_unfair_lock_lock(&g_u_lock); if (!fs->ufn) fs->ufn = [NSMutableDictionary dictionary]; if (fs->ufn[key]) f = fs->ufn[key]; else fs->ufn[key] = f; os_unfair_lock_unlock(&g_u_lock);
-     }
-     return f == NSNull.null ? nil : f;
-@@ -9621,12 +9870,12 @@ static void lo_bind(id<MTLCommandEncoder> en) {
-     // its targets, and the alpha test (atest_key), which a pipeline that takes it for either runs there; a pipeline of the declared classes with an alpha test only keeps main0's alpha
-     // test entry point, which needs no specialization (at_fn)
-     uint32_t targets = 0; for (int i = 0; i < 8; i++) if (k->cfmt[i]) targets |= 1u << i;   // not a merged pass: target i is output i
--    uint32_t cls = 0; int typed = 0, typed_at = 0;
-+    uint32_t cls = 0; int need = 0, typed = 0, typed_at = 0;
-     if (fs && !fsfn && d.fragmentFunction == fs->fn) {
--        int need = pso_cls(k, fs, &cls), lo = k->logic && fs->u_logic, at = k->atest && fs->u_alpha && (need || lo);
-+        need = pso_cls(k, fs, &cls); int lo = k->logic && fs->u_logic, at = k->atest && fs->u_alpha && (need || lo);
-         id<MTLFunction> tf = need || lo ? typed_fn(fs, cls, at, lo, targets) : nil;
-         if (tf) { d.fragmentFunction = tf; typed = 1; typed_at = at; }
--        else if (!need) {}
-+        else if (!need || fs->u_fc == 2) {}
-         else if (fs->u_name) RED_ONCE(152, "shader %s: a colour target of this pipeline (classes 0x%x) is not of the class main0 declares, and its typed-output entry point did not specialize "
-                                       "for it (the line above): the target takes undefined values", fs->key, cls);
-         else { char hint[200]; RED_ONCE(152, "shader %s: a colour target of this pipeline (classes 0x%x) is not of the class main0 declares, and it has no typed-output entry point (dmsh_entry.py "
-@@ -9660,6 +9909,27 @@ static void lo_bind(id<MTLCommandEncoder> en) {
+             static _Atomic int n; int k = first && lib ? atomic_fetch_add(&n, 1) + 1 : 0; if (k && (k <= 3 || !(k & (k - 1)))) MLOG("typed outputs: side library of %s loaded for target classes 0x%x%s (%d shaders so far)", fs->key, cls, du ? " (dual-source)" : "", k); }
+         if (!fs->ulib) why = "no side library";
+@@ -12078,6 +12310,27 @@ static void lo_bind(id<MTLCommandEncoder> en) {
          c.pixelFormat = (MTLPixelFormat)k->cfmt[i];
          int l = merged ? k->lmap[i] : i;
          uint32_t m = l == 0xff ? 0 : (k->chmask >> (4 * l)) & 0xf;
@@ -600,7 +530,7 @@ index 098e95f..78569f3 100644
          // Output numbers the fragment shader does not write: zero write mask, no blending. Maxwell writes only the targets in the shader's output map and leaves the others untouched (whatever the blend state and channel mask);
          // on Metal an attachment the shader does not write has undefined contents, and with blending enabled that undefined value is blended in. Super Mario 3D World + Bowser's Fury's volume draws after the G-buffer (50d813761ca3f1f9 and others) write only outputs 0 and 2,
          // while targets 1 (normals) and 3 (pre-lighting) have SRC_ALPHA blending and all channels enabled
-@@ -9742,13 +10012,19 @@ static void lo_bind(id<MTLCommandEncoder> en) {
+@@ -12167,13 +12420,19 @@ static void lo_bind(id<MTLCommandEncoder> en) {
  // The prebuild's bases can also come made offline, bundled with the
  // app (DM_PSO_BUNDLE, pso_bundle_open). newArchiveWithURL maps a file on the Mac's internal disk (clean pages, not in the footprint) and reads one on an external drive into memory, whole and for the
  // whole run (Kirby Star Allies: 1.13 GB), and it offers no choice: docs/reference/memory.md
@@ -623,7 +553,7 @@ index 098e95f..78569f3 100644
  #else
          v = !(e && !strcmp(e, "0"));
          if (!v) MLOG("DM_PSO_MTL4=0: render pipelines are built through the MTLDevice (no bases, no pipeline archive)");
-@@ -9764,8 +10040,9 @@ static int pso4_on(void) {
+@@ -12189,8 +12448,9 @@ static int pso4_on(void) {
              if (trace || tools) { v = 0; MLOG("render pipelines through the MTLDevice: Metal may capture GPU frames in this run (%s)", tools ? "Xcode" : TARGET_OS_IPHONE ? "MetalCaptureEnabled" : "MTL_CAPTURE_ENABLED"); }
              else MLOG("render pipelines from Metal 4 bases and the pipeline archive (Metal cannot capture GPU frames in this run)");
          }
@@ -634,7 +564,7 @@ index 098e95f..78569f3 100644
  }
  // g_comp4: the compiler of what the archive does not capture (specializations, and every compile without an archive folder); compiles the archive captures go through the current
  // flush period's own compiler (ArchEpoch)
-@@ -11401,7 +11678,7 @@ static int pre_lib_absent(NSString *key, NSString *suffix) {
+@@ -14230,7 +14490,7 @@ static int pre_lib_absent(NSString *key, NSString *suffix) {
  static MTL4RenderPipelineDescriptor *pre_desc(NSString *vk, NSString *fk, int zero) {
      NSDictionary *vj = pre_json(vk), *fj = pre_json(fk);
      if ((!vj && pre_lib_absent(vk, @"_b.json")) || (!fj && pre_lib_absent(fk, @"_b.json"))) return nil;
@@ -643,25 +573,7 @@ index 098e95f..78569f3 100644
      if (vj[@"mesh_stage"]) return nil;   // a mesh shader's pair (shader_pairs.tsv holds them for its padding): mesh pipelines are built at the draw (nvn_geometry.inc mtk_pso), no base
      NSString *ventry = zero && vj[@"entry_z"] ? vj[@"entry_z"] : vj[@"entry"], *fentry = fj[@"entry"] ?: @"main0";
      int pull = [vj[@"pull"] isKindOfClass:[NSDictionary class]];
-@@ -11447,7 +11724,7 @@ static int pre_pair(NSString *vk, NSString *fk, int zero, PreLater *l) {
- // the same for the archive it makes offline, from the same files
- static NSString *pre_stamp(NSString *txt, int zero) {
-     NSData *d = [txt dataUsingEncoding:NSUTF8StringEncoding]; uint8_t h[CC_SHA256_DIGEST_LENGTH]; CC_SHA256(d.bytes, (CC_LONG)d.length, h);
--    return [NSString stringWithFormat:@"chain\tb-%s\ndepth\t%s\npairs\t%lu\t%02x%02x%02x%02x%02x%02x%02x%02x\n", DMSH_CHAIN, zero ? "near=0" : "near=-w", (unsigned long)d.length,
-+    return [NSString stringWithFormat:@"chain\t%s\ndepth\t%s\npairs\t%lu\t%02x%02x%02x%02x%02x%02x%02x%02x\n", DMSH_CHAIN, zero ? "near=0" : "near=-w", (unsigned long)d.length,
-             h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7]];
- }
- // The device's own prebuilt.tsv: that stamp, then whether the run found every library file its pairs need: "libs all", or "libs missing <file>" naming one it lacked (pre_lib_absent).
-@@ -12061,7 +12338,7 @@ static int pre_bundle_out(NSString *out, long lines) {
-         if (js && [fm fileExistsAtPath:js]) put(js, [out stringByAppendingPathComponent:[NSString stringWithFormat:@"prewarm-%02d.mtl4-json", k]]);
-         bytes += [[fm attributesOfItemAtPath:dst error:nil] fileSize]; k++;
-     }
--    NSString *stamp = [NSString stringWithFormat:@"chain\tb-%s\ndepth\t%s\nlines\t%ld\nfiles\t%d\n%@", DMSH_CHAIN, atomic_load(&g_depth_zero) ? "near=0" : "near=-w", lines, k, arch_os_build()];
-+    NSString *stamp = [NSString stringWithFormat:@"chain\t%s\ndepth\t%s\nlines\t%ld\nfiles\t%d\n%@", DMSH_CHAIN, atomic_load(&g_depth_zero) ? "near=0" : "near=-w", lines, k, arch_os_build()];
-     if (k) [stamp writeToFile:[out stringByAppendingPathComponent:@"prewarm.tsv"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
-     MLOG("pipeline prebuild: %d files (%.1f MB) for the app to bundle in %s", k, bytes / 1048576.0, out.UTF8String);
-     int ok = !bad && !atomic_load(&g_arch_cap_off);
-@@ -13943,13 +14220,13 @@ static void quad_ib_make(void) {   // Quads: shared indices 0,1,2,0,2,3
+@@ -17273,13 +17533,13 @@ static void quad_ib_make(void) {   // Quads: shared indices 0,1,2,0,2,3
      if (g_quad_ib) return;
      uint32_t n = SHARED_IB_N; uint32_t *ix = malloc(n * 6 * 4);
      for (uint32_t q = 0; q < n; q++) { uint32_t b = q * 4; uint32_t v[6] = {b, b + 1, b + 2, b, b + 2, b + 3}; memcpy(ix + q * 6, v, 24); }
@@ -677,7 +589,7 @@ index 098e95f..78569f3 100644
  }
  static id<MTL4RenderCommandEncoder> rp_begin(void);
  // ---------- Replay position: the lookaheads (cs_hoist_try, lc, mdx_prescan, ixc / wide scans, geometry runs) walk on from here with op_next ----------
-@@ -15744,6 +16021,14 @@ static uint32_t mdi_count(uint64_t cnt) {
+@@ -19496,6 +19756,14 @@ static uint32_t mdi_count(uint64_t cnt) {
  // fetch by ORDER_PRIMITIVES or ORDER_INDIRECT_DATA (GAME_BARRIER_FULL): such a barrier after a shader write since then ends the copies (g_mdx_epoch, at OP_BARRIER), and the draws after it copy again.
  // A primitive barrier also orders a draw-written visibility flag used as a count; keeping its earlier zero copy hid Bayonetta 3's colour draws after its depth prepass.
  // The kernel mdx_mask: dm/gfx/msl/mdx.metal
@@ -692,7 +604,7 @@ index 098e95f..78569f3 100644
  static int mdx_wanted(const p_draw *dw, const p_draw_idx *di) { return dw ? dw->mdi_cnt && !ixc_wanted(dw, NULL) : di->mdi_cnt && !ixc_wanted(NULL, di); }
  static mdx_ent *mdx_slot(uint64_t ind, uint64_t cnt) {   // its entry in this tag, or the free slot for it
      for (uint64_t h = ((ind ^ cnt * 0xD6E8FEB86659FD93ull) * 0x9E3779B97F4A7C15ull) >> 50;; h = (h + 1) & (MDX_SLOTS - 1)) { mdx_ent *e = &g_mdx[h]; if (e->tag != g_mdx_tag || (e->ind == ind && e->cnt == cnt)) return e; }
-@@ -15766,7 +16051,7 @@ static void mdx_run(const p_draw *dw, const p_draw_idx *di) {
+@@ -19518,7 +19786,7 @@ static void mdx_run(const p_draw *dw, const p_draw_idx *di) {
      uint64_t lo = ~0ull, hi = 0;   // the hull of the records and counts taken, for the uniform update check
      #define MDX_TAKE(IND, CNT, I, W) do { mdx_ent *e_ = mdx_slot((IND), (CNT)); if (e_->tag != g_mdx_tag && nq < QMAX) { *e_ = (mdx_ent){(IND), (CNT), 0, g_mdx_tag}; g_mdx_n++; \
          q[nq].e = e_; q[nq].i = (uint32_t)(I); q[nq++].words = (W); lo = MIN(lo, MIN((IND), (CNT))); hi = MAX(hi, MAX((IND) + 4 * (W), (CNT) + 4)); } } while (0)
@@ -701,7 +613,7 @@ index 098e95f..78569f3 100644
      if (g_mdx_range && (dw || di)) {
          const p_multi_draw *m = g_mdx_range;
          for (int i = (dw ? dw->mdi_i : di->mdi_i) + 1; i < m->max && nq < QMAX; i++) {
-@@ -15782,7 +16067,7 @@ static void mdx_run(const p_draw *dw, const p_draw_idx *di) {
+@@ -19534,7 +19802,7 @@ static void mdx_run(const p_draw *dw, const p_draw_idx *di) {
                  int hit = 0; for (int k = 0; d < hi && lo < d + n && k < nq && !hit; k++) { const mdx_ent *e = q[k].e; hit = (d < e->ind + 4 * q[k].words && e->ind < d + n) || (d < e->cnt + 4 && e->cnt < d + n); }
                  if (hit) { g_mdx_stop = p; break; } continue; }
              p_draw dt; p_draw_idx it; const p_draw *d = h.op == OP_DRAW ? draw_rec(a, h.size, &dt) : NULL; const p_draw_idx *x = h.op == OP_DRAW_IDX ? draw_idx_rec(a, h.size, &it) : NULL;
@@ -710,30 +622,7 @@ index 098e95f..78569f3 100644
              else if (d && mdx_wanted(d, NULL)) MDX_TAKE(d->ind, d->mdi_cnt, d->mdi_i, 4);
              else if (x && mdx_wanted(NULL, x)) MDX_TAKE(x->ind, x->mdi_cnt, x->mdi_i, 5);
          }
-@@ -16459,18 +16744,18 @@ static void draw_(const p_draw *dw, const p_draw_idx *di) {
-         if (dw->count >= 2) {
-             uint32_t n = (uint32_t)dw->count;
-             id<MTLBuffer> ab;
--            size_t off = arena_alloc(((size_t)n * 2 * 4 + 15) & ~(size_t)15, &ab);
--            uint32_t *d = (uint32_t *)((uint8_t *)ab.contents + off);
-+            arena_at at = arena_take(((size_t)n * 2 * 4 + 15) & ~(size_t)15, &ab);
-+            uint32_t *d = (uint32_t *)(void *)at.cpu;
-             for (uint32_t i = 0; i < n - 1; i++) { d[i * 2] = i; d[i * 2 + 1] = i + 1; }
-             d[(n - 1) * 2] = n - 1; d[(n - 1) * 2 + 1] = 0;
--            enc_r_draw_indexed(en, mp, n * 2, MTLIndexTypeUInt32, g_cur_arena->gpu + off, (NSUInteger)n * 8, dw->instances > 0 ? dw->instances : 1, dw->first, dw->base_instance);
-+            enc_r_draw_indexed(en, mp, n * 2, MTLIndexTypeUInt32, at.gpu, (NSUInteger)n * 8, dw->instances > 0 ? dw->instances : 1, dw->first, dw->base_instance);
-         }
-     } else if (dw) {
-         if (dw->count && (dw->instances > 1 || dw->base_instance)) enc_r_draw_instanced(en, mp, dw->first, dw->count, dw->instances > 0 ? dw->instances : 1, dw->base_instance);
-         else if (dw->count) enc_r_draw(en, mp, dw->first, dw->count);
-     } else {
-         if (prim == 6 || prim == 7 || prim == 2) {
--                                        // indexed line loops / fans / quads: expanded into line / triangle lists in this frame's arena
-+                                        // indexed line loops / triangle fans / quads (13 Sentinels): at replay the indices are read from guest memory and expanded into a 32-bit triangle/line list in this frame's arena (as for 8-bit indices)
-             int isz = di->itype == 0 ? 1 : di->itype == 1 ? 2 : 4;
-             uint32_t nt = prim == 2 ? (uint32_t)di->count * 2 : prim == 7 ? (uint32_t)(di->count / 4) * 2 : di->count >= 3 ? (uint32_t)di->count - 2 : 0;
-             if (!nt) return;
-@@ -16484,11 +16769,13 @@ static void draw_(const p_draw *dw, const p_draw_idx *di) {
+@@ -20299,11 +20567,13 @@ static void draw_(const p_draw *dw, const p_draw_idx *di) {
              // With primitive restart on, the restart index (compared before the base vertex is added) ends a fan or quad and the next one starts after it: they were joined across it,
              // and the extra triangles cleared parts of Luigi's Mansion 3's cached shadow depth (straight light edges on the garage floor, PR #110). At most nt triangles come out
              uint32_t count = nvn_expand_primitive(d, src, (uint32_t)di->count, (unsigned)isz, (unsigned)prim, S.restart.on, S.restart.index);
@@ -749,7 +638,7 @@ index 098e95f..78569f3 100644
              if (!di->count) return;
              if (prim == 3 || prim == 5 || prim == 11 || prim == 13) { static int once; if (!once++) MLOG("8-bit indices in a strip (primitive %d, first case pass %llu): a primitive restart index 0xff stays 0x00ff when widened, which Metal does not restart on", prim, g_stat_pass); }
              const wide_ent *w = wide_wanted(di) ? wide_find(di) : NULL;
-@@ -18697,11 +18984,14 @@ static void present_pipeline(MTLPixelFormat format) {
+@@ -23340,11 +23610,14 @@ static void present_pipeline(MTLPixelFormat format) {
      MTLPixelFormat pf = src.pixelFormat == MTLPixelFormatRGBA8Unorm_sRGB ? MTLPixelFormatRGBA8Unorm : src.pixelFormat == MTLPixelFormatBGRA8Unorm_sRGB ? MTLPixelFormatBGRA8Unorm : MTLPixelFormatInvalid;
      if (pf == MTLPixelFormatInvalid) return src;
      static __strong id<MTLTexture> views[4]; static int next; static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
@@ -765,7 +654,7 @@ index 098e95f..78569f3 100644
      if (!v) { RED_ONCE(69, "present: cannot create a non-sRGB view of the sRGB swapchain texture (format %lu); presenting the decoded values", (unsigned long)src.pixelFormat); return src; }
      return v;
  }
-@@ -19074,8 +19364,12 @@ static int present_encode_m4(id<MTL4CommandBuffer> cb, id<MTLTexture> src, id<MT
+@@ -23821,8 +24094,12 @@ static int present_encode_m4(id<MTL4CommandBuffer> cb, id<MTLTexture> src, id<MT
      int full = vp.originX == 0 && vp.originY == 0 && vp.width == dw && vp.height == dh;
      int flipped = atomic_load_explicit(&g_origin_ll, memory_order_relaxed), wrote = 0;
      static int direct_ok = -1; if (direct_ok < 0) { const char *e = getenv("DM_FX_DIRECT"); direct_ok = !(e && !strcmp(e, "0")); }
@@ -779,8 +668,8 @@ index 098e95f..78569f3 100644
      if (wrote) return PRESENT_METALFX;
      if (up && fx == &g_fx_present) { static int once; if (!once++)
          MLOG("present upscaling: the present pass draws MetalFX's output into the drawable: %s (drawable %lux%lu format %lu usage %#lx, picture %lux%lu)",
-@@ -20267,12 +20561,18 @@ void dm_gfx_teardown(void) { @autoreleasepool {
-     free(g_cbs_tally); g_cbs_tally = NULL; g_cbs_tally_n = g_cbs_tally_cap = 0;
+@@ -25462,12 +25739,18 @@ void dm_gfx_teardown(void) { @autoreleasepool {
+     g_gw_all = 0;
      memset(g_mdx, 0, sizeof g_mdx); g_mdx_n = 0; g_mdx_tag = 1; g_mdx_ep = ~0ull; g_mdx_sub = 0;
      g_mdx_runs = g_mdx_splits = g_mdx_draws = g_mdx_fast = g_mdx_pre = 0; g_mdx_wr = ~0ull; g_mdx_range = NULL; g_mdx_stop = NULL; g_mdx_epoch = 0;
 +    g_mtk_ind_v = -1;
@@ -800,10 +689,10 @@ index 098e95f..78569f3 100644
      g_c1_banks = nil; g_c1_full = nil; g_c1_full_valid = 0; g_cb_ext = nil;
      g_warm_items = nil; g_warm_dict = nil; g_warm_loads = nil;
 diff --git a/dm/host/hle_ro.c b/dm/host/hle_ro.c
-index be566ea..b01fd56 100644
+index fcc3272..bab9063 100644
 --- a/dm/host/hle_ro.c
 +++ b/dm/host/hle_ro.c
-@@ -16,12 +16,26 @@ static pthread_mutex_t g_ro_mu = PTHREAD_MUTEX_INITIALIZER;   // the SDK holds g
+@@ -18,7 +18,20 @@ static pthread_mutex_t g_ro_mu = PTHREAD_MUTEX_INITIALIZER;   // the SDK holds g
  uint64_t resolve_import(module_t *m, const char *name);
  int hle_implements(const char *name);
  
@@ -823,7 +712,9 @@ index be566ea..b01fd56 100644
 +
 +HLE_FORCE("_ZN2nn2ro10InitializeEv", "connect to the ldr:ro service; the host has none, symbol lookups search the loaded modules directly", Result, h_ro_Initialize, void) { g_refused_loaded = 0; LOG("init takeover: ro::Initialize (no-op)"); dm_thread_service_connect(); return 0; }
  
- HLE_FORCE("_ZN2nn2ro12LookupSymbolEPmPKc", "look up a definition by name in the loaded modules or the host Vulkan driver", Result, h_ro_LookupSymbol, uintptr_t *out, const char *name) {
+ // The offline host refuses the EOS NRO. An unresolved import would return zero (EOS_Success),
+ // so Shredder's Revenge proceeds to create a platform and dereferences the null result.
+@@ -51,6 +64,7 @@ HLE_FORCE("_ZN2nn2ro12LookupSymbolEPmPKc", "look up a definition by name in the
      void *p = name ? guest_sym(name) : NULL;
      // RenderDragon obtains vkGetInstanceProcAddr here. The host replaces the GPU driver module, so expose its registered definitions without creating an import stub.
      if (!p && name && !strncmp(name, "vk", 2) && hle_implements(name)) p = (void *)resolve_import(NULL, name);
@@ -831,7 +722,7 @@ index be566ea..b01fd56 100644
      static int n; if (n++ < 40) LOG("ro::LookupSymbol %s → %p", name ? name : "(null)", p);
      if (!p) { static int red; if (!red++) LOG("[RED] ro::LookupSymbol cannot find %s (first case)", name ? name : "(null)"); return RO_FAIL; }
      if (out) *out = (uintptr_t)p;
-@@ -37,6 +51,15 @@ static module_t *module_from(const ro_module *rm) {
+@@ -66,6 +80,15 @@ static module_t *module_from(const ro_module *rm) {
  }
  
  HLE_FORCE("_ZN2nn2ro18LookupModuleSymbolEPmPKNS0_6ModuleEPKc", "look up a definition by name in one loaded NRO", Result, h_ro_LookupModuleSymbol, uintptr_t *out, const void *mod, const char *name) {
@@ -847,7 +738,7 @@ index be566ea..b01fd56 100644
      module_t *m = module_from(mod); void *p = m && name ? module_sym(m, name) : NULL;
      // A name the loaded module does not define fails on Horizon too (ldr:ro's not-found result), and games probe for one: Portal's Source engine asks each module for BuiltDebug, which
      // only its debug builds define. Only a module the host does not know is wrong
-@@ -79,11 +102,32 @@ HLE_FORCE_DIRECT("_ZN2nn2ro10LoadModuleEPNS0_6ModuleEPKvPvmi", "load an NRO rewr
+@@ -108,11 +131,32 @@ HLE_FORCE_DIRECT("_ZN2nn2ro10LoadModuleEPNS0_6ModuleEPKvPvmi", "load an NRO rewr
      // rom:/nro/EOSSDK-Switch-Shipping.nro for Epic-account cross-save (Auth, Connect, PlayerDataStorage), which the host cannot serve; the real SDK would at best fail its login and at
      // worst wait on time-outs or contact Epic's servers. Refused, the game's EOS_Platform_Create stays a stub, it logs "[EOS] Failed to create platform" and plays offline with local
      // saves, as before the host loaded NROs. The pack leaves such an NRO out (a "refused" row in nro.tsv); an older nro.tsv that has it is caught by the export below
@@ -882,7 +773,7 @@ index be566ea..b01fd56 100644
      if (m->loaded) { pthread_mutex_unlock(&g_ro_mu); LOG("[RED] ro::LoadModule: %s (%s…) is loaded already", m->name, hx); return RO_FAIL; }
      if (m->nro_size != n) LOG("[RED] ro::LoadModule: %s is %u bytes, nro.tsv says %u", m->name, n, m->nro_size);
      nro_load(m);
-@@ -103,6 +147,11 @@ HLE_FORCE_DIRECT("_ZN2nn2ro10LoadModuleEPNS0_6ModuleEPKvPvmib", "load an NRO rew
+@@ -132,6 +176,11 @@ HLE_FORCE_DIRECT("_ZN2nn2ro10LoadModuleEPNS0_6ModuleEPKvPvmib", "load an NRO rew
  HLE_FORCE("_ZN2nn2ro8FinalizeEv", "Initialize opened no ldr:ro session", void, h_ro_Finalize, void) { }
  
  HLE_FORCE_DIRECT("_ZN2nn2ro12UnloadModuleEPNS0_6ModuleE", "unload an NRO: its fini, then out of the symbol lookups", void, h_ro_UnloadModule, void *mod) {
@@ -894,7 +785,7 @@ index be566ea..b01fd56 100644
      module_t *m = module_from(mod);
      if (!m || !m->loaded) { LOG("[RED] ro::UnloadModule: not a loaded module (%p)", mod); return; }
      if (m->fini) ((void (*)(void))(m->base + m->fini))();   // as RoModule::CallFini
-@@ -122,7 +171,15 @@ HLE_FORCE("_ZN2nn2ro18RegisterModuleInfoEPNS0_16RegistrationInfoEPKv", "register
+@@ -151,7 +200,15 @@ HLE_FORCE("_ZN2nn2ro18RegisterModuleInfoEPNS0_16RegistrationInfoEPKv", "register
      for (uint32_t i = 0; i < cnt; i++) refused += nro_refused(r + off + 32 * i);
      // An NRR that registers only online SDKs the host refuses (Hades and Hades II: game.nrr with the one EOS SDK hash) fails as every registration did before the host loaded NROs,
      // so such a game takes the path it took then (it never asked for the module)
@@ -912,10 +803,10 @@ index be566ea..b01fd56 100644
      (void)info;
      return 0;
 diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
-index 132355a..21b917f 100644
+index 6cdc00f..59fa4cb 100644
 --- a/dm/ios/Sources/front_ios.m
 +++ b/dm/ios/Sources/front_ios.m
-@@ -46,6 +46,24 @@
+@@ -49,6 +49,24 @@
  static void front_ios_audio_watch(void);
  static UILabel *front_ios_fps_label(void);
  
@@ -940,14 +831,14 @@ index 132355a..21b917f 100644
  @interface DmGameView : UIView
  @property (nonatomic) CGFloat maxPixelWidth;   // 0: the screen's own pixels; a TV caps the drawable at 1920 across (tv_attach)
  @end
-@@ -72,7 +90,11 @@ - (void)layoutSubviews {   // render at the pixels of the screen the view is on
-     if (self.maxPixelWidth > 0) scale = MIN(scale, self.maxPixelWidth / MAX(self.bounds.size.width, 1));
+@@ -76,7 +94,11 @@ - (void)layoutSubviews {   // render at the pixels of the screen the view is on
      l.contentsScale = scale;
      screen_refresh();   // an iPad window moved to another display lays out again (the display scale trait above)
--    l.drawableSize = CGSizeMake(self.bounds.size.width * l.contentsScale, self.bounds.size.height * l.contentsScale);
-+    CGSize dsz = CGSizeMake(self.bounds.size.width * l.contentsScale, self.bounds.size.height * l.contentsScale);
-+    if (dsz.width > 0 && dsz.height > 0 && !CGSizeEqualToSize(l.drawableSize, dsz)) {
-+        l.drawableSize = dsz;
+     CGSize px = CGSizeMake(self.bounds.size.width * l.contentsScale, self.bounds.size.height * l.contentsScale);
+-    if (!CGSizeEqualToSize(l.drawableSize, px)) { l.drawableSize = px; dm_fstep_settle(); }
++    if (px.width > 0 && px.height > 0 && !CGSizeEqualToSize(l.drawableSize, px)) {
++        l.drawableSize = px;
++        dm_fstep_settle();
 +        clear_metal_layer_black(l);
 +    }
  }

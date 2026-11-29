@@ -40,6 +40,8 @@
 0075-cheats-ios-trampoline-and-scanner.patch
 0080-hid-games-0400a3a01ee4c000-add-virtual-switch-2.patch
 0081-gfx-gpu-bc-to-astc-4x4-transcode.patch
-0072-fix-gl-account-guard-low-address-pixel-offsets-a.patch
-0073-feat-engine-integrate-local-rendering-nvn-line-l.patch
-0074-feat-engine-fix-metal-mesh-shader-emulation-blen.patch
+0082-fix-gl-account-guard-low-address-pixel-offsets-a.patch
+0083-feat-engine-integrate-local-rendering-nvn-line-l.patch
+0084-feat-engine-fix-metal-mesh-shader-emulation-blen.patch
+0085-feat-host-gfx-games-enforce-nx2apple-cloud-save.patch
+0086-fix-docs-classify-dm-oe-lang-region-in-docs-patc.patch
