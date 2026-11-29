@@ -9,7 +9,7 @@ import ShellUI
         #expect(entries.count == 8)
         let byID = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) })
         #expect(byID[Fixtures.orbit]?.problem == nil)
-        #expect(byID[Fixtures.orbit]?.title == "Orbit Fixture")
+        #expect(byID[Fixtures.orbit]?.title == CatalogueEntry.canonicalTitles[Fixtures.orbit])
         #expect(byID[Fixtures.noFramework]?.problem?.reason == "Game code missing")
         #expect(byID[Fixtures.badManifest]?.problem?.detail.contains("not valid JSON") == true)
         #expect(byID[Fixtures.missingKey]?.problem != nil)

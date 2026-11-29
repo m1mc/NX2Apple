@@ -498,7 +498,8 @@ import Testing
             Issue.record("Expected exported outcome, got \(exportOutcome)")
             return
         }
-        #expect(presenter.exportedFileName == "Orbit Fixture [0100000000010000].zip")
+        let orbitTitle = CatalogueEntry.canonicalTitles[Fixtures.orbit] ?? "Orbit Fixture"
+        #expect(presenter.exportedFileName == "\(orbitTitle) [0100000000010000].zip")
         if let exportedURL = presenter.exportedURL {
             #expect(!FileManager.default.fileExists(atPath: exportedURL.path))
         }

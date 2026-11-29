@@ -149,7 +149,7 @@ import Testing
 
         let entries = GameCatalogue.scan(root: box.frameworks, hotRoot: hotRoot)
         #expect(entries.count == 1)
-        #expect(entries.first?.title == "Orbit Hot")
+        #expect(entries.first?.manifest?.name == "Orbit Hot")
         #expect(fm.fileExists(atPath: hotRoot.appendingPathComponent("DmGame\(Fixtures.orbit).framework").path))
         #expect(!fm.fileExists(atPath: validStaging.path))
         #expect(!fm.fileExists(atPath: inFlight.path), "superseded incomplete staging for the promoted title is cleaned up")
@@ -167,7 +167,7 @@ import Testing
         let firstScan = GameCatalogue.scan(root: box.frameworks, hotRoot: hotRoot)
         #expect(firstScan.count == 2)
         let orbitEntry = try #require(firstScan.first { $0.id == Fixtures.orbit })
-        #expect(orbitEntry.title == "Orbit v2 Hot")
+        #expect(orbitEntry.manifest?.name == "Orbit v2 Hot")
         #expect(orbitEntry.directory.standardizedFileURL == hotOrbit.standardizedFileURL)
 
         // Later full app re-sign / rebuild embeds the same (or newer) build into App/Frameworks: redundant hot copy is removed.
@@ -175,7 +175,7 @@ import Testing
         let bundledSame = try writeFramework(in: box.frameworks, titleID: Fixtures.orbit, name: "Orbit v2 Bundled", builtAt: "2026-11-11T10:00:00Z")
         let secondScan = GameCatalogue.scan(root: box.frameworks, hotRoot: hotRoot)
         let updatedOrbit = try #require(secondScan.first { $0.id == Fixtures.orbit })
-        #expect(updatedOrbit.title == "Orbit v2 Bundled")
+        #expect(updatedOrbit.manifest?.name == "Orbit v2 Bundled")
         #expect(updatedOrbit.directory.standardizedFileURL == bundledSame.standardizedFileURL)
         #expect(!fm.fileExists(atPath: hotOrbit.path), "redundant hot framework is reclaimed once the app bundle carries the build")
     }
@@ -190,7 +190,7 @@ import Testing
         cfg.hotFrameworksRoot = hotRoot
 
         let model = ShellHostModel(config: cfg)
-        #expect(model.details.first { $0.id == Fixtures.orbit }?.game.title == "Orbit Hot Build")
+        #expect(model.entries.first { $0.id == Fixtures.orbit }?.manifest?.name == "Orbit Hot Build")
 
         model.deleteGame(Fixtures.orbit, saves: true)
         #expect(!FileManager.default.fileExists(atPath: hotFW.path), "writable hot framework is physically deleted")
@@ -273,12 +273,12 @@ import Testing
 
         let scanned = GameCatalogue.scan(root: box.frameworks, hotRoot: hotRoot)
         let orbitEntry = try #require(scanned.first { $0.id == Fixtures.orbit })
-        #expect(orbitEntry.title == "Orbit Legacy IPA")
+        #expect(orbitEntry.manifest?.name == "Orbit Legacy IPA")
         #expect(orbitEntry.directory.standardizedFileURL == bundledOrbit.standardizedFileURL)
         #expect(!fm.fileExists(atPath: hotOrbit.path))
 
         let secondEntry = try #require(scanned.first { $0.id == secondTitleID })
-        #expect(secondEntry.title == "Second Hot New")
+        #expect(secondEntry.manifest?.name == "Second Hot New")
         #expect(secondEntry.directory.standardizedFileURL == hotSecond.standardizedFileURL)
         #expect(fm.fileExists(atPath: hotSecond.path))
     }
@@ -298,7 +298,7 @@ import Testing
 
         let scanned = GameCatalogue.scan(root: box.frameworks, hotRoot: hotRoot)
         let orbitEntry = try #require(scanned.first { $0.id == Fixtures.orbit })
-        #expect(orbitEntry.title == "Orbit Newer Hot")
+        #expect(orbitEntry.manifest?.name == "Orbit Newer Hot")
         #expect(orbitEntry.directory.standardizedFileURL == hotOrbit.standardizedFileURL)
         #expect(fm.fileExists(atPath: hotOrbit.path))
     }

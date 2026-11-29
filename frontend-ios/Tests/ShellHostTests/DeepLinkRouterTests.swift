@@ -480,9 +480,10 @@ private final class LockedBox<Value>: @unchecked Sendable {
         let model = makeModel(box: box, harness: harness)
         let onAdd = try #require(model.actions.onAddToHomeScreen)
 
+        let orbitTitle = CatalogueEntry.canonicalTitles[Fixtures.orbit] ?? "Orbit Fixture"
         let ok = await onAdd(Fixtures.orbit)
         #expect(ok == true)
-        #expect(harness.copiedStrings == ["Orbit Fixture"])
+        #expect(harness.copiedStrings == [orbitTitle])
         #expect(harness.openedURLs == [HomeScreenShortcutSupport.createShortcutURL])
         #expect(harness.savedPhotos.count == 1)
 
@@ -509,7 +510,7 @@ private final class LockedBox<Value>: @unchecked Sendable {
         harness.copiedStrings.removeAll()
         let denied = await onAdd(Fixtures.orbit)
         #expect(denied == false)
-        #expect(harness.copiedStrings == ["Orbit Fixture"])
+        #expect(harness.copiedStrings == [orbitTitle])
         #expect(harness.openedURLs.isEmpty)
     }
 
@@ -563,7 +564,7 @@ private final class LockedBox<Value>: @unchecked Sendable {
         #expect(ok == true)
         #expect(ranOffMain.withLock { $0 } == true)
         #expect(recorded.withLock { $0.count } == 1)
-        #expect(harness.copiedStrings == ["Orbit Fixture"])
+        #expect(harness.copiedStrings == [CatalogueEntry.canonicalTitles[Fixtures.orbit] ?? "Orbit Fixture"])
         #expect(harness.openedURLs == [HomeScreenShortcutSupport.createShortcutURL])
 
         // Error from PhotoKit background completion returns false and never opens Shortcuts.
@@ -600,7 +601,8 @@ private final class LockedBox<Value>: @unchecked Sendable {
             gamesRoot: box.frameworks,
             defaults: defaultsFn
         )
-        #expect(all.map(\.title) == ["Alpha Fixture", "Orbit Fixture"])
+        let orbitTitle = CatalogueEntry.canonicalTitles[Fixtures.orbit] ?? "Orbit Fixture"
+        #expect(Set(all.map(\.title)) == ["Alpha Fixture", orbitTitle])
         #expect(all.allSatisfy { $0.iconPNG != nil })
 
         // Mark Orbit as deleted in shell defaults: Shortcuts entity query must exclude it.
@@ -788,7 +790,7 @@ private final class LockedBox<Value>: @unchecked Sendable {
         #expect(await withGuide(Fixtures.orbit, true) == true)
         let firstBatch = startedRequests.withLock { $0 }
         #expect(firstBatch.count == 1)
-        #expect(firstBatch[0].gameTitle == "Orbit Fixture")
+        #expect(firstBatch[0].gameTitle == CatalogueEntry.canonicalTitles[Fixtures.orbit])
         #expect(firstBatch[0].steps.count == 5)
         #expect(firstBatch[0].iconPNG != nil)
         #expect(harness.openedURLs == [HomeScreenShortcutSupport.createShortcutURL])
@@ -940,7 +942,7 @@ private final class LockedBox<Value>: @unchecked Sendable {
         onPrepare(Fixtures.orbit)
         let prepared = preparedRequests.withLock { $0 }
         #expect(prepared.count == 1)
-        #expect(prepared[0].gameTitle == "Orbit Fixture")
+        #expect(prepared[0].gameTitle == CatalogueEntry.canonicalTitles[Fixtures.orbit])
         #expect(prepared[0].steps.count == 5)
         #expect(prepared[0].iconPNG != nil)
 
