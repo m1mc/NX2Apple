@@ -1,13 +1,5 @@
 {
-  "_language": {
-    "locales": [
-      "de",
-      "german",
-      "deutsch"
-    ],
-    "name": "Deutsch",
-    "order": 3
-  },
+  "_language": {"locales": ["de", "german", "deutsch"], "name": "Deutsch", "order": 3},
   "activity.averageSession": "Schnitt %@",
   "activity.button": "Aktivitätslog",
   "activity.dayCount": "%lld Tage",
@@ -1399,6 +1391,7 @@
   "ios.host.noLogYet": "Dieses Spiel hat noch kein Protokoll. Es erscheint, sobald das Spiel gelaufen ist.",
   "ios.host.noManifestFile": "Der Ordner dieses Spiels hat keine game.manifest.json.",
   "ios.host.noModules": "Das Manifest nennt keine Module.",
+  "ios.host.noTidFolder": "Titel-ID-Ordner werden in NX2Apple nicht verwendet. Wähle stattdessen den NX2Apple-Ordner oder den chinesischen Spielordner.",
   "ios.host.noUpdateAddress": "Für diese App ist keine Update-Adresse eingerichtet.",
   "ios.host.notDmSwitch": "„%@“ ist kein DM_-Schalter.",
   "ios.host.notInGameFolder": "%@ fehlt im Ordner dieses Spiels. Installiere das Spiel erneut.",
