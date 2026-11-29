@@ -9,7 +9,7 @@ import Testing
         let entries = GameCatalogue.scan(root: box.frameworks)
         #expect(entries.count == 1)
         let entry = try #require(entries.first)
-        #expect(entry.id == Fixtures.orbit && entry.title == "Orbit Fixture")
+        #expect(entry.id == Fixtures.orbit && entry.title == CatalogueEntry.canonicalTitles[Fixtures.orbit])
         #expect(entry.problem == nil && entry.profile != nil)
         #expect(entry.directory.path == fw.path && entry.frameworkURL?.path == fw.path)
     }

@@ -45,8 +45,16 @@ final class SeenShadersProfileTests: XCTestCase {
         XCTAssertGreaterThan(pokopia.totalCount, pokopia.seenCount)
         XCTAssertEqual(SeenShadersProfile.cached(titleID: "0400A3A01EE4C000", engineRoot: engineRoot), pokopia)
 
-        // Civilization VII has 100% coverage in shader_seen.tsv (482/482), so the toggle offers no speed-up.
-        XCTAssertNil(SeenShadersProfile.inspect(titleID: "0100C3601518C000", engineRoot: engineRoot))
+        // Fork patch 0085 extends Civilization VII shader_map.tsv beyond shader_seen.tsv (481/491),
+        // while full-coverage profiles (seenCount >= totalCount) must still return nil.
+        let civ7 = try XCTUnwrap(SeenShadersProfile.inspect(titleID: "0100C3601518C000", engineRoot: engineRoot))
+        XCTAssertGreaterThan(civ7.totalCount, civ7.seenCount)
+
+        let fullTID = "0100999988880000"
+        let fullSeen = "key\tstage\n0000000000000001\tpixel\n0000000000000002\tvertex\n"
+        let fullMap = "package\tindex\tstage\tkey\tsource\np.bin\t0\tvs\t0000000000000001\tsrc\np.bin\t1\tps\t0000000000000002\tsrc\n"
+        try writeProfile(titleID: fullTID, gameTSV: "title_id\t\(fullTID)\n", seen: fullSeen, map: fullMap)
+        XCTAssertNil(SeenShadersProfile.inspect(titleID: fullTID, engineRoot: tmp.path))
     }
 
     func testRejectsMissingNonNVNEmptyAndInvalidatesCacheOnChange() throws {

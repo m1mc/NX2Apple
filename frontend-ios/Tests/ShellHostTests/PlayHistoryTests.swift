@@ -84,7 +84,7 @@ private struct PlayOkLauncher: GameLauncher {
         #expect(model.activityLog.gamesPlayedCount == 1, "play history lives outside Documents/games/<titleID>/")
         let entry = try #require(model.activityLog.entries.first)
         #expect(entry.id == Fixtures.orbit)
-        #expect(entry.title == "Orbit Fixture")
+        #expect(entry.title == CatalogueEntry.canonicalTitles[Fixtures.orbit])
         #expect(!entry.isInstalled)
     }
 }

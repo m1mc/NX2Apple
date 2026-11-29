@@ -254,7 +254,7 @@ final class Clock: @unchecked Sendable { var date: Date; init(_ d: Date) { date 
         let model = ShellHostModel(config: box.config())
         #expect(model.details.count == 8)
         let orbit = try detail(model)
-        #expect(orbit.game.title == "Orbit Fixture" && orbit.game.subtitle == "Version 1.0.0" && orbit.game.recentlyPlayed == nil)
+        #expect(orbit.game.title == CatalogueEntry.canonicalTitles[Fixtures.orbit] && orbit.game.subtitle == "Version 1.0.0" && orbit.game.recentlyPlayed == nil)
         #expect(orbit.game.state == .needsGameData)
         #expect(orbit.sections.map(\.title) == ["Game", "Performance", "Controller"])
         #expect(orbit.dataSource == "" && !orbit.dataNote.isEmpty)
@@ -340,7 +340,8 @@ final class Clock: @unchecked Sendable { var date: Date; init(_ d: Date) { date 
         let model = ShellHostModel(config: box.config(), picker: FakePicker(url: empty))
         await model.pickGameDataNow(Fixtures.orbit)
         #expect(try detail(model).game.state == .needsGameData)
-        #expect(model.notice?.contains("No game data for Orbit Fixture") == true)
+        let orbitTitle = CatalogueEntry.canonicalTitles[Fixtures.orbit] ?? "Orbit Fixture"
+        #expect(model.notice?.contains("No game data for \(orbitTitle)") == true)
     }
 
     @Test func pickingInvalidGameDataFolderKeepsPreviousWorkingFolder() async throws {
@@ -357,7 +358,8 @@ final class Clock: @unchecked Sendable { var date: Date; init(_ d: Date) { date 
 
         let badModel = ShellHostModel(config: box.config(), picker: FakePicker(url: empty))
         await badModel.pickGameDataNow(Fixtures.orbit)
-        #expect(badModel.notice?.contains("No game data for Orbit Fixture") == true)
+        let orbitTitle = CatalogueEntry.canonicalTitles[Fixtures.orbit] ?? "Orbit Fixture"
+        #expect(badModel.notice?.contains("No game data for \(orbitTitle)") == true)
         #expect(try detail(badModel).game.state == .playable)
         #expect(try detail(badModel).dataSource == "Orbit")
     }
@@ -653,7 +655,7 @@ final class Clock: @unchecked Sendable { var date: Date; init(_ d: Date) { date 
         let box = try Sandbox()
         let model = ShellHostModel(config: box.config())
         model.actions.onShowLog(Fixtures.orbit)
-        #expect(model.log?.title == "Orbit Fixture" && model.log?.text == nil)
+        #expect(model.log?.title == CatalogueEntry.canonicalTitles[Fixtures.orbit] && model.log?.text == nil)
         try box.write("boot ok\nframe 1\n", to: box.appData.appendingPathComponent(Fixtures.orbit).appendingPathComponent("log.txt"))
         model.actions.onShowLog(Fixtures.orbit)
         #expect(model.log?.text == "boot ok\nframe 1\n" && model.log?.truncated == false)
@@ -802,21 +804,12 @@ final class Clock: @unchecked Sendable { var date: Date; init(_ d: Date) { date 
         let box = try Sandbox()
         try box.giveAppData()
         let model = ShellHostModel(config: box.config())
-        // Orbit playable, Quiet and the missing-framework game and others by state, alphabetical within a group.
+        // Library order follows curatedOrder first, then alphabetical title (regardless of playability state).
         let ids = model.details.map(\.id)
         #expect(ids.first == Fixtures.orbit)
-        let rank = model.details.map { d -> Int in
-            switch d.game.state {
-            case .playable: return 1
-            case .joiningGameData: return 2
-            case .needsGameData, .needsDataUpdate: return 3
-            case .needsAppUpdate: return 4
-            case .broken: return 5
-            }
-        }
-        #expect(rank == rank.sorted())
-        let broken = model.details.filter { if case .broken = $0.game.state { true } else { false } }.map(\.game.title)
-        #expect(broken == broken.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending })
+        #expect(ids == LibraryOrder.ids(of: model.details.map(\.game)))
+        let uncuratedBroken = model.details.filter { if case .broken = $0.game.state { true } else { false } }.map(\.game.title)
+        #expect(uncuratedBroken == uncuratedBroken.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending })
         #expect(model.details.map(\.id) == model.entries.map(\.id))
         #expect(model.details.first?.game.title != "Bad Settings Fixture")
     }
@@ -840,7 +833,8 @@ final class Clock: @unchecked Sendable { var date: Date; init(_ d: Date) { date 
         await other.playNow(quiet)
         #expect(other.details.first?.id == Fixtures.orbit || other.details.first?.id == quiet)
         other.reload()
-        #expect(other.details.prefix(2).map(\.id) == [quiet, Fixtures.orbit])
+        #expect(other.details.map(\.id) == LibraryOrder.ids(of: other.details.map(\.game)))
+        #expect(other.details.first?.id == Fixtures.orbit)
         // A broken game is last even after its neighbours were played.
         #expect(other.details.last.map { if case .broken = $0.game.state { true } else { false } } == true)
     }

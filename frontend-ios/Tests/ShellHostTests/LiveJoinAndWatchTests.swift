@@ -314,7 +314,7 @@ private final class ActiveGameFlag: @unchecked Sendable {
 
         let model = ShellHostModel(config: cfg)
         await model.waitForStartupTasks()
-        #expect(model.details.first { $0.id == Fixtures.orbit }?.game.title == "Orbit Fixture")
+        #expect(model.entries.first { $0.id == Fixtures.orbit }?.manifest?.name == "Orbit Fixture")
 
         // Stage a newer hot framework and write `.ready` last without calling reload().
         let staging = hotRoot.appendingPathComponent(".staging-\(Fixtures.orbit)-live", isDirectory: true)
@@ -337,12 +337,12 @@ private final class ActiveGameFlag: @unchecked Sendable {
         try JSONEncoder().encode(ready).write(to: staging.appendingPathComponent(HotFrameworkReady.fileName), options: .atomic)
 
         for _ in 0..<250 {
-            if model.details.first(where: { $0.id == Fixtures.orbit })?.game.title == "Orbit Live Hot" { break }
+            if model.entries.first(where: { $0.id == Fixtures.orbit })?.manifest?.name == "Orbit Live Hot" { break }
             try await Task.sleep(nanoseconds: 20_000_000)
         }
         await model.waitForStartupTasks()
 
-        #expect(model.details.first { $0.id == Fixtures.orbit }?.game.title == "Orbit Live Hot")
+        #expect(model.entries.first { $0.id == Fixtures.orbit }?.manifest?.name == "Orbit Live Hot")
         #expect(!FileManager.default.fileExists(atPath: staging.path))
     }
 
