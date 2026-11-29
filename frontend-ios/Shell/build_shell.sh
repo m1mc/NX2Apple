@@ -90,7 +90,7 @@ ln -sfn "$SHELL_ROOT/App" "$S/Shell" || die "link Shell"
 ln -sfn "$DM/ios/Sources" "$S/EngineSources" || die "link EngineSources"
 cd "$S" || die "cd $S"
 rm -rf Gen && mkdir -p Gen/dm/font || die "mkdir Gen"
-: > Gen/dm.xcconfig || die "dm.xcconfig"
+python3 "$DM/ios/tools/gen_build.py" "$DM/host" Gen > Gen/dm.xcconfig || die "gen_build"
 python3 -I - "$S/EngineSources" "$S/Shell" >> Gen/dm.xcconfig <<'PY' || die "header search paths"
 import sys
 inc = ' '.join(f'"{p}"' for p in sys.argv[1:])

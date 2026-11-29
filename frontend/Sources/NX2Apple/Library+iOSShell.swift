@@ -137,6 +137,12 @@ extension GameLibrary {
                     games[i].lastTarget = BuildTarget.ios
                     changed = true
                 }
+            } else if games[i].installedViaShellReceipt || (!games[i].iosAppPath.isEmpty && games[i].iosAppPath == app) {
+                games[i].installedViaShellReceipt = false
+                games[i].iosAppPath = ""
+                games[i].installedDevice = ""
+                games[i].shellIPAExists = false
+                changed = true
             }
         }
         if changed { save() }
