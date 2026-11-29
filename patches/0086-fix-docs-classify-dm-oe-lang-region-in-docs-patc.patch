@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: m1mc <michaelymg@gmail.com>
+Date: Sat, 28 Nov 2026 20:35:57 -0800
+Subject: [PATCH] fix(docs): classify DM_OE_LANG_REGION in docs_patches
+ SWITCH_BINDING
+
+Upstream-Status: fork-only
+Reason: classify DM_OE_LANG_REGION game_env key in docs_patches SWITCH_BINDING
+Issue: LNPANDY/NX2Apple#428
+
+---
+ dm/tools/docs_patches.py | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/dm/tools/docs_patches.py b/dm/tools/docs_patches.py
+index 1c4e8b0..3929eed 100644
+--- a/dm/tools/docs_patches.py
++++ b/dm/tools/docs_patches.py
+@@ -120,6 +120,7 @@ SWITCH_BINDING = [
+     ('screen_aspect', '', {'what': 'a picture of a taller screen\'s own shape (DM_SCREEN_ASPECT)', 'now': 'game', 'goal': 'game', 'purpose': 'rendering',
+      'why': "the output size is the host's, but the stubs that follow it (projections, layout panes, screen copies) are this build's code"}),
+     ('game_env', 'DOTNET_GCRegionRange=', {'what': ".NET's garbage-collector region range", 'now': 'game', 'goal': 'game', 'purpose': 'address space', 'why': "measured for the game's regions"}),
++    ('game_env', 'DM_OE_LANG_REGION=', {'what': "regional language code mapping (DM_OE_LANG_REGION)", 'now': 'game', 'goal': 'game', 'purpose': 'language', 'why': "game build expects full country-suffixed language code"}),
+     ('stdalloc_cap', '', {'what': "StandardAllocator's address space", 'now': 'game', 'goal': 'game', 'purpose': 'address space',
+      'why': "what the regions after it need, measured by the NSP script's region check, or 1 GB from its heap check; the host's cap is the default"}),
+     ('shader_key_skip', '', {'what': 'control-section bytes left out of shader keys', 'now': 'game', 'goal': 'game', 'purpose': 'shaders',

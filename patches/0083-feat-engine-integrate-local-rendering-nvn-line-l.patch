@@ -6,10 +6,7 @@ Subject: [PATCH] feat(engine): integrate local rendering, NVN line loops and
 
 Upstream-Status: pending
 Reason: add line loop primitive and multisample texture fixes in nvn_mtl, shadow sampler fallbacks and queries in hle_gl, spirv-opt and sampler array offsets in gl_shaders, motion sensor accuracy and joycon split fixes in hle_hid, profile teardown resets in hle_lifecycle, and register Unravel Two game profile
-Issue: none
-Upstream-Status: pending
-Reason: add line loop primitive and multisample texture fixes in nvn_mtl, shadow sampler fallbacks and queries in hle_gl, spirv-opt and sampler array offsets in gl_shaders, motion sensor accuracy and joycon split fixes in hle_hid, profile teardown resets in hle_lifecycle, and register Unravel Two game profile
-Issue: none
+Issue: LNPANDY/NX2Apple#428
 ---
  dm/games/0100E5D00CC0C000/bf_want.tsv         |    1 +
  dm/games/0100E5D00CC0C000/game.tsv            |   35 +
@@ -20,21 +17,18 @@ Issue: none
  .../shader_map.tsv.conflicts.tsv              |    2 +
  dm/games/0100E5D00CC0C000/shader_pairs.tsv    |  877 ++++++
  dm/games/0400486024DEC000/game.tsv            |    2 +
- dm/gfx/gl/hle_gl.m                            |  149 +-
- dm/gfx/nvn/nvn_mtl.m                          |   33 +-
+ dm/gfx/gl/hle_gl.m                            |  151 +-
+ dm/gfx/nvn/nvn_mtl.m                          |   21 +-
  dm/gfx/nvn/nvn_primitive.h                    |   26 +-
- dm/gfx/tools/gl_shaders.py                    |   15 +-
- dm/host/hle_audio.c                           |    4 +-
- dm/host/hle_hid.c                             |    4 +-
+ dm/gfx/tools/gl_shaders.py                    |    7 +-
  dm/host/hle_lifecycle.c                       |    4 +
- dm/host/hle_oe.c                              |   30 +-
+ dm/host/hle_oe.c                              |   31 +-
  dm/host/hle_profile.c                         |    5 +
  dm/host/main.c                                |    6 +
- dm/host/save_sync.c                           |   11 +-
  dm/ios/project-framework.yml                  |    6 +-
  dm/tools/nso_syms.py                          |    8 +-
- dm/tools/patch_nso.py                         |   25 +-
- 23 files changed, 4221 insertions(+), 56 deletions(-)
+ dm/tools/patch_nso.py                         |    1 +
+ 20 files changed, 4181 insertions(+), 36 deletions(-)
  create mode 100644 dm/games/0100E5D00CC0C000/bf_want.tsv
  create mode 100644 dm/games/0100E5D00CC0C000/game.tsv
  create mode 100644 dm/games/0100E5D00CC0C000/pso_manifest.tsv
@@ -4042,7 +4036,7 @@ index 0000000..e9141a8
 +feb66f40b936cd5b	053ccee357a1494e
 +feb66f40b936cd5b	219bff9942475c80
 diff --git a/dm/games/0400486024DEC000/game.tsv b/dm/games/0400486024DEC000/game.tsv
-index 45ccc5e..c596306 100644
+index 5fe097d..bec312b 100644
 --- a/dm/games/0400486024DEC000/game.tsv
 +++ b/dm/games/0400486024DEC000/game.tsv
 @@ -46,3 +46,5 @@ draw_barriers	game
@@ -4052,21 +4046,21 @@ index 45ccc5e..c596306 100644
 +# Project Owl compares oe::GetDesiredLanguage() against region-qualified BCP-47 tags (zh-CN, zh-TW, fr-FR, ...) rather than nn::settings::operator==
 +game_env	DM_OE_LANG_REGION=1
 diff --git a/dm/gfx/gl/hle_gl.m b/dm/gfx/gl/hle_gl.m
-index 11eb34d..b62f0c9 100644
+index c1fa807..4ff17ee 100644
 --- a/dm/gfx/gl/hle_gl.m
 +++ b/dm/gfx/gl/hle_gl.m
-@@ -151,8 +151,8 @@
+@@ -213,8 +213,8 @@
  static id<MTLDevice> g_dev;
  static id<MTLCommandQueue> g_q;
  static id<MTLSharedEvent> g_ev;                  // signalled with a command buffer's serial at its end
--static id<MTLTexture> g_tex0, g_cube0, g_tex3d0, g_arr0;   // bound where a sampler's unit has no texture (or an unusable one): opaque black, as GL samples an incomplete texture
+-static id<MTLTexture> g_tex0, g_cube0, g_tex3d0, g_arr0, g_uint0, g_tbuf0;   // opaque black for incomplete textures
 -static id<MTLSamplerState> g_samp0;
-+static id<MTLTexture> g_tex0, g_cube0, g_tex3d0, g_arr0, g_depth0;   // bound where a sampler's unit has no texture (or an unusable one): opaque black, as GL samples an incomplete texture
++static id<MTLTexture> g_tex0, g_cube0, g_tex3d0, g_arr0, g_uint0, g_tbuf0, g_depth0;   // opaque black for incomplete textures
 +static id<MTLSamplerState> g_samp0, g_samp_shadow0;
  static id<MTLLibrary> g_lib, g_util;             // the game's shaders; the layer's own (clears)
  static const char *g_capture_dir, *g_capture_compiler;
  static uint64_t g_serial = 1;                    // serial of the command buffer being recorded (g_cb); committed ones have lower serials
-@@ -250,8 +250,12 @@ static void sh_load(void) {
+@@ -326,8 +326,12 @@ static void sh_load(void) {
      }
      FILE *f = NULL;
      if (d && *d) {
@@ -4081,7 +4075,7 @@ index 11eb34d..b62f0c9 100644
      }
      int cap = 0;
      if (f) {
-@@ -284,7 +288,14 @@ static void sh_load(void) {
+@@ -360,7 +364,14 @@ static void sh_load(void) {
          free(tbuf);
      }
      qsort(g_sh, (size_t)g_nsh, sizeof *g_sh, sh_cmp);
@@ -4097,10 +4091,10 @@ index 11eb34d..b62f0c9 100644
      if (d && *d && !access(p, F_OK)) {
          g_lib = sh_library(p);
      } else {
-@@ -328,8 +339,26 @@ static void dev_init_once(void) {
-         [g_tex3d0 replaceRegion:MTLRegionMake3D(0, 0, 0, 1, 1, 1) mipmapLevel:0 slice:0 withBytes:&black bytesPerRow:4 bytesPerImage:4];
-         td.textureType = MTLTextureType2DArray; g_arr0 = [g_dev newTextureWithDescriptor:td];
-         [g_arr0 replaceRegion:MTLRegionMake2D(0, 0, 1, 1) mipmapLevel:0 slice:0 withBytes:&black bytesPerRow:4 bytesPerImage:0];
+@@ -408,8 +419,26 @@ static void dev_init_once(void) {
+         g_uint0 = [g_dev newTextureWithDescriptor:td];
+         const uint32_t black_uint[] = {0, 0, 0, 1};
+         [g_uint0 replaceRegion:MTLRegionMake2D(0, 0, 1, 1) mipmapLevel:0 withBytes:black_uint bytesPerRow:sizeof black_uint];
 +        MTLTextureDescriptor *dtd = [MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatDepth32Float width:1 height:1 mipmapped:NO];
 +        dtd.usage = MTLTextureUsageShaderRead | MTLTextureUsageRenderTarget;
 +        dtd.storageMode = MTLStorageModePrivate;
@@ -4124,19 +4118,21 @@ index 11eb34d..b62f0c9 100644
          NSError *err = nil;
          g_util = host_msl_lib(g_dev, nil, "gl_util", &err);   // dm/gfx/msl/gl_util.metal: a quad that clears what a scissored or masked glClear covers (a render pass can only clear its attachments whole)
          if (!g_util) GLOG("[RED] the layer's own shaders do not compile: %s", err.localizedDescription.UTF8String);
-@@ -531,9 +560,10 @@ static int sp_check(GLuint n, int prog, const char *fn) {
+@@ -637,11 +666,12 @@ static int sp_check(GLuint n, int prog, const char *fn) {
      int unpack_align, unpack_row, pack_align, unpack_swap;
      uint32_t palette[256]; int npalette, color_table, index_shift, index_offset;
      int swap_interval;
 +    uint8_t prim_restart; GLuint prim_restart_idx;
- } S = {.cmask = 0xf, .dmask = 1, .dfunc = 0x201, .cull_face = GL_BACK, .front = GL_CCW, .bsrc = 1, .bdst = 0, .bsa = 1, .bda = 0, .eqc = GL_FUNC_ADD, .eqa = GL_FUNC_ADD,
-        .st = {STFACE0, STFACE0}, .clear_d = 1, .unpack_align = 4, .pack_align = 4,
--       .swap_interval = 1, .psize = 1, .sample_mask = UINT32_MAX,
-+       .swap_interval = 1, .psize = 1, .sample_mask = UINT32_MAX, .prim_restart_idx = 0xffffffff,
-        .va = {{0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1},
-               {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}}};
- static vao_t *cur_vao(void) { return S.vao && S.vao < g_nvaos && g_vaos[S.vao] ? g_vaos[S.vao] : &g_vao0; }
-@@ -1255,10 +1285,15 @@ static void enc_state(void) {
+ } gl_state;
+ #define GL_STATE_DEFAULT { .cmask = {0xf, 0xf, 0xf, 0xf, 0xf, 0xf, 0xf, 0xf}, .default_draw = 1, .default_read = 1, \
+        .dmask = 1, .dfunc = 0x201, .cull_face = GL_BACK, .front = GL_CCW, .bsrc = 1, .bdst = 0, .bsa = 1, .bda = 0, .eqc = GL_FUNC_ADD, .eqa = GL_FUNC_ADD, \
+        .st = {STFACE0, STFACE0}, .clear_d = 1, .unpack_align = 4, .pack_align = 4, \
+-       .swap_interval = 1, .psize = 1, .sample_mask = UINT32_MAX, \
++       .swap_interval = 1, .psize = 1, .sample_mask = UINT32_MAX, .prim_restart_idx = 0xffffffff, \
+        .va = {{0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}, \
+               {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}, {0, 0, 0, 1}}}
+ static void state_release_buffers(gl_state *s) {
+@@ -1500,10 +1530,15 @@ static void enc_state(void) {
          sc[0] = x0 < (int)P.w ? x0 : (int)P.w; sc[1] = y0 < (int)P.h ? y0 : (int)P.h; sc[2] = x1 > sc[0] ? x1 - sc[0] : 0; sc[3] = y1 > sc[1] ? y1 - sc[1] : 0;
      }
      if (memcmp(sc, E.sc, sizeof sc)) { memcpy(E.sc, sc, sizeof sc); [e setScissorRect:(MTLScissorRect){sc[0], sc[1], sc[2], sc[3]}]; }
@@ -4154,25 +4150,27 @@ index 11eb34d..b62f0c9 100644
      if (E.wind != wind) { E.wind = wind; [e setFrontFacingWinding:(MTLWinding)wind]; }
      if (E.fill != S.lines) { E.fill = S.lines; [e setTriangleFillMode:S.lines ? MTLTriangleFillModeLines : MTLTriangleFillModeFill]; }
      int off = S.lines ? S.poffset_line : S.poffset;   // GL offsets a polygon by the offset enable of the mode it is drawn in
-@@ -1325,7 +1360,16 @@ static void bind_uniforms_textures(prog_t *p) {
-         tex_t *t = tex_of(*unit_slot(unit, target));
-         id<MTLTexture> tx = nil; id<MTLSamplerState> sm = g_samp0;
-         if (t && (t->made || tex_make(t, 0)) && t->tex) { tx = t->tex; sm = tex_sampler(t, S.units[unit].samp); t->use = g_serial; }
--        if (!tx) tx = u->type == T_SAMPCUBE ? g_cube0 : u->type == T_SAMP3D ? g_tex3d0 : u->type == T_SAMP2DARR ? g_arr0 : g_tex0;
-+        if (u->type == T_SAMP2DSH) {
-+            if (!tx || (tx.pixelFormat != MTLPixelFormatDepth32Float && tx.pixelFormat != MTLPixelFormatDepth16Unorm && tx.pixelFormat != MTLPixelFormatDepth32Float_Stencil8)) {
-+                tx = g_depth0;
-+                sm = g_samp_shadow0;
-+            } else if (!t || !t->sp.cmode) {
-+                sm = g_samp_shadow0;
+@@ -1574,8 +1609,17 @@ static void bind_uniforms_textures(prog_t *p) {
+             id<MTLTexture> tx = nil; id<MTLSamplerState> sm = g_samp0;
+             if (target == GL_TEXTURE_BUFFER) tx = texture_buffer(t);
+             else if (t && (t->made || tex_make(t, 0)) && t->tex) { tx = t->tex; sm = tex_sampler(t, S.units[unit].samp); t->use = g_serial; }
+-            if (!tx) tx = u->type == T_SAMPCUBE ? g_cube0 : u->type == T_SAMP3D ? g_tex3d0 :
+-                          u->type == T_SAMP2DARR ? g_arr0 : u->type == T_USAMP2D ? g_uint0 : g_tex0;
++            if (u->type == T_SAMP2DSH) {
++                if (!tx || (tx.pixelFormat != MTLPixelFormatDepth32Float && tx.pixelFormat != MTLPixelFormatDepth16Unorm && tx.pixelFormat != MTLPixelFormatDepth32Float_Stencil8)) {
++                    tx = g_depth0;
++                    sm = g_samp_shadow0;
++                } else if (!t || !t->sp.cmode) {
++                    sm = g_samp_shadow0;
++                }
++            } else {
++                if (!tx) tx = u->type == T_SAMPCUBE ? g_cube0 : u->type == T_SAMP3D ? g_tex3d0 :
++                              u->type == T_SAMP2DARR ? g_arr0 : u->type == T_USAMP2D ? g_uint0 : g_tex0;
 +            }
-+        } else {
-+            if (!tx) tx = u->type == T_SAMPCUBE ? g_cube0 : u->type == T_SAMP3D ? g_tex3d0 : u->type == T_SAMP2DARR ? g_arr0 : g_tex0;
-+        }
-         static int dl = -1; if (dl < 0) dl = getenv("DM_GL_DRAWLOG") != NULL;
-         if (dl && tx == g_tex0 && t == NULL) {   // a sampler with no texture: the layer draws the 1x1 black placeholder
-             static uint32_t seen_p[64]; static int seen_u[64], nseen;
-@@ -1493,7 +1537,12 @@ static void draw_elements_base(GLenum mode, GLsizei count, GLenum type, const vo
+             static int dl = -1; if (dl < 0) dl = getenv("DM_GL_DRAWLOG") != NULL;
+             if (dl && tx == g_tex0 && t == NULL) {   // a sampler with no texture: the layer draws the 1x1 black placeholder
+                 static uint32_t seen_p[64]; static int seen_u[64], nseen;
+@@ -1748,7 +1792,12 @@ static void draw_elements_base(GLenum mode, GLsizei count, GLenum type, const vo
          if (!src || (eb && io + (size_t)count * isz > eb->size)) { RED1("glDrawElements: indices outside their buffer"); return; }
          g_dl_mode = mode; g_dl_n = count; g_dl_inst = inst; g_dl_elems = 1; g_dl_first = base; g_dl_idx = src; g_dl_isz = isz; g_dl_spanned = 0;   // draw_span reads them
          if (!draw_setup()) return;
@@ -4186,7 +4184,7 @@ index 11eb34d..b62f0c9 100644
              eb->use = g_serial;
              [g_enc drawIndexedPrimitives:pt indexCount:count indexType:isz == 4 ? MTLIndexTypeUInt32 : MTLIndexTypeUInt16 indexBuffer:eb->mb indexBufferOffset:io
                             instanceCount:inst baseVertex:base baseInstance:baseinst];
-@@ -1501,10 +1550,34 @@ static void draw_elements_base(GLenum mode, GLsizei count, GLenum type, const vo
+@@ -1756,10 +1805,34 @@ static void draw_elements_base(GLenum mode, GLsizei count, GLenum type, const vo
          }
          // client indices, 8-bit indices, an unaligned offset or a converted mode: 32-bit indices in transient memory
          size_t off; id<MTLBuffer> b = arena_alloc((size_t)count * 4 * (conv ? 6 : 1) + 16, &off);
@@ -4225,17 +4223,17 @@ index 11eb34d..b62f0c9 100644
          if (n) [g_enc drawIndexedPrimitives:pt indexCount:n indexType:MTLIndexTypeUInt32 indexBuffer:b indexBufferOffset:off instanceCount:inst baseVertex:base baseInstance:baseinst];
      }
  }
-@@ -1684,7 +1757,8 @@ static void cap_set(GLenum cap, int on) {
-     if (cap == GL_ALPHA_TEST) { F.atest = (uint8_t)on; return; }
-     if ((cap == GL_LIGHTING || cap == GL_FOG) && !on) return;
-     if (cap == GL_FRAMEBUFFER_SRGB) { if (on && !S.srgb) RED1("GL_FRAMEBUFFER_SRGB: writes into sRGB attachments are not converted"); S.srgb = on; return; }
+@@ -1980,7 +2053,8 @@ static void cap_set(GLenum cap, int on) {
+         if (S.srgb != on) { clears_flush(); pass_end(); S.srgb = on; }
+         return;
+     }
 -    if (cap == 0x809d /* MULTISAMPLE */ || cap == 0x8642 /* PROGRAM_POINT_SIZE */ || cap == 0x8d69 /* PRIMITIVE_RESTART_FIXED_INDEX */ || cap == 0x884f /* TEXTURE_CUBE_MAP_SEAMLESS */
 +    if (cap == 0x8f9d /* GL_PRIMITIVE_RESTART */ || cap == 0x8d69 /* GL_PRIMITIVE_RESTART_FIXED_INDEX */) { S.prim_restart = on; return; }
 +    if (cap == 0x809d /* MULTISAMPLE */ || cap == 0x8642 /* PROGRAM_POINT_SIZE */ || cap == 0x884f /* TEXTURE_CUBE_MAP_SEAMLESS */
          || cap == 0x864f /* DEPTH_CLAMP: Metal clamps to the depth range already */
          || cap == 0x92e0 /* DEBUG_OUTPUT */ || cap == 0x8242 /* DEBUG_OUTPUT_SYNCHRONOUS */) return;
      static GLenum seen[32]; static int n;
-@@ -1746,6 +1820,7 @@ static void st_func(int faces, GLenum f, GLint ref, GLuint mask) {
+@@ -2045,6 +2119,7 @@ static void st_func(int faces, GLenum f, GLint ref, GLuint mask) {
  GL(glStencilOpSeparateATI, void, GLenum face, GLenum sf, GLenum zf, GLenum zp) { st_op(st_faces(face, __func__), sf, zf, zp); }
  GL(glStencilFuncSeparateATI, void, GLenum ff, GLenum bf, GLint ref, GLuint mask) { st_func(1, ff, ref, mask); st_func(2, bf, ref, mask); }
  GL(glPolygonOffset, void, GLfloat f, GLfloat u) { S.pfactor = f; S.punits = u; }
@@ -4243,7 +4241,7 @@ index 11eb34d..b62f0c9 100644
  GL(glViewport, void, GLint x, GLint y, GLsizei w, GLsizei h) { S.vp[0] = x; S.vp[1] = y; S.vp[2] = w; S.vp[3] = h; }
  GL(glScissor, void, GLint x, GLint y, GLsizei w, GLsizei h) { S.sc[0] = x; S.sc[1] = y; S.sc[2] = w; S.sc[3] = h; }
  GL(glPixelStorei, void, GLenum p, GLint v) {
-@@ -1927,6 +2002,11 @@ static int query_active(const gl_query_t *q) {
+@@ -2291,6 +2366,11 @@ static GLint framebuffer_component_bits(unsigned component) {
          case 0x8a34: *v = 256; return;   // UNIFORM_BUFFER_OFFSET_ALIGNMENT, as NVIDIA's driver reports it
          case GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS: *v = NUNITS; return;
          case GL_MAX_VERTEX_UNIFORM_VECTORS: case GL_MAX_FRAGMENT_UNIFORM_VECTORS: *v = 1024; return;
@@ -4255,7 +4253,7 @@ index 11eb34d..b62f0c9 100644
          case GL_MAX_VARYING_VECTORS: *v = 31; return;
          case GL_MAX_SAMPLES: *v = 8; return;
          case GL_MAX_SAMPLE_MASK_WORDS: *v = 1; return;
-@@ -2323,6 +2403,33 @@ static int sub_cv(int f, GLenum format, GLenum type) {
+@@ -2828,6 +2908,33 @@ static int sub_cv(int f, GLenum format, GLenum type) {
      return type == GL_UNSIGNED_SHORT_5_6_5 ? CV_565 : type == GL_UNSIGNED_SHORT_4_4_4_4 ? CV_4444 : type == GL_UNSIGNED_SHORT_5_5_5_1 ? CV_5551 :
             format == GL_RGB ? CV_RGB8 : format == GL_COLOR_INDEX ? CV_INDEX : CV_COPY;
  }
@@ -4289,7 +4287,7 @@ index 11eb34d..b62f0c9 100644
  // glTexImage2D and glTexSubImage2D take nine arguments, the last on the stack, which the big-stack entry does not carry: they pack them here, on the game's stack, and enter there
  typedef struct { GLenum target; GLint level, ifmt, x, y; GLsizei w, h; GLenum format, type; const void *pixels; GLsizei size; int sub, compressed; } teximg_args;
  static void teximg_impl(const teximg_args *a) __attribute__((used));
-@@ -3049,6 +3156,11 @@ static void shader_release(GLuint *slot) {   // a program lets go of the shader
+@@ -3800,6 +3907,11 @@ static void shader_release(GLuint *slot) {   // a program lets go of the shader
  }
  GL(glReleaseShaderCompiler, void, void) {}
  GL(glIsShader, uint32_t, GLuint sh) { return shader_of(sh) != NULL; }
@@ -4301,7 +4299,7 @@ index 11eb34d..b62f0c9 100644
  // One shader per stage: attaching another replaces it (GLES refuses a second one; the shader tables have one stage each), said once: desktop GL would link both. The same
  // shader again is GL_INVALID_OPERATION, and nothing changes, its count included
  GL(glAttachShader, void, GLuint pr, GLuint sh) {
-@@ -3170,6 +3282,7 @@ static void prog_clear(prog_t *p) {
+@@ -3941,6 +4053,7 @@ static void prog_clear(prog_t *p) {
              return;
          }
          case GL_DELETE_STATUS: *v = x->deleted; return;
@@ -4309,7 +4307,7 @@ index 11eb34d..b62f0c9 100644
      }
      RED1("glGetProgramiv(%#x) not implemented", p); *v = 0;
  }
-@@ -3587,7 +3700,7 @@ uint64_t gl_stub_c(uint64_t k, uint64_t x0, uint64_t x1, uint64_t x2) {
+@@ -4638,7 +4751,7 @@ uint64_t gl_stub_c(uint64_t k, uint64_t x0, uint64_t x1, uint64_t x2) {
          ".p2align 3\n.globl _gl_stubs\n.private_extern _gl_stubs\n_gl_stubs:\n.set gl_stub_k, 0\n.rept 4096\n    mov x9, #gl_stub_k\n    b gl_stub_entry\n.set gl_stub_k, gl_stub_k + 1\n.endr\n");
  extern const char gl_stubs[];   // 8 bytes a stub
  static void *gl_stub(const char *name) {
@@ -4318,21 +4316,22 @@ index 11eb34d..b62f0c9 100644
      if (!on || g_nstub == NSTUB) return NULL;
      g_stub_name[g_nstub] = strdup(name);   // a copy: a loader may put each name together in one buffer (Fate/hollow ataraxia REMASTERED), which the next name overwrites
      return (void *)(gl_stubs + 8 * g_nstub++);
-@@ -3691,7 +3804,7 @@ void dm_gl_teardown(void) { @autoreleasepool {
+@@ -4783,8 +4896,8 @@ void dm_gl_teardown(void) { @autoreleasepool {
  
-     g_lib = nil; g_util = nil;
+     g_lib = nil; g_util = nil; g_read_bc_pso = nil;
      dm_msl_trailer_teardown();
 -    g_samp0 = nil;
--    g_tex0 = nil; g_cube0 = nil; g_tex3d0 = nil; g_arr0 = nil;
+-    g_tex0 = nil; g_cube0 = nil; g_tex3d0 = nil; g_arr0 = nil; g_uint0 = nil; g_tbuf0 = nil;
 +    g_samp0 = nil; g_samp_shadow0 = nil;
-+    g_tex0 = nil; g_cube0 = nil; g_tex3d0 = nil; g_arr0 = nil; g_depth0 = nil;
++    g_tex0 = nil; g_cube0 = nil; g_tex3d0 = nil; g_arr0 = nil; g_uint0 = nil; g_tbuf0 = nil; g_depth0 = nil;
      g_ev = nil; g_q = nil; g_dev = nil;
- } }
+     t_gl_depth = 0;
+     pthread_mutex_unlock(&g_gl_mu);
 diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
-index 3ed815e..098e95f 100644
+index 8110142..9398972 100644
 --- a/dm/gfx/nvn/nvn_mtl.m
 +++ b/dm/gfx/nvn/nvn_mtl.m
-@@ -4086,6 +4086,9 @@ static int tex_cpu_wait(const tex_t *t) {
+@@ -5100,6 +5100,9 @@ static unsigned tex_mip_skip_for(const tex_t *t) {
          *stamp = nvn_dirty_now();
          if (sparse) nvn_sparse_protect(t->pool, (uint64_t)(uintptr_t)t->mem, t->L.size); else nvn_dirty_protect(t->mem, t->L.size); }
      int bw, bh, bpb = nvn_fmt_bpb(t->d.format, &bw, &bh);
@@ -4340,38 +4339,9 @@ index 3ed815e..098e95f 100644
 +        return mt;
 +    }
      unsigned layers = (t->d.target == 4 || t->d.target == 9) ? t->d.depth : t->d.target == 8 ? 6 : t->d.target == 3 ? t->d.height : 1;   // a cube array's depth counts layer-faces (tex_desc)
+     if (skip && mt != reuse) nvn_mip_skip_record_upload(nvn_mip_skip_saved_bytes(nvn_tex_level_offset(&t->d, skip), layers));
      // Taken after the stamp and the protect: a write that lands from here on faults and is found at the next look
-     uint8_t *need = NULL; unsigned nimg = (unsigned)d.mipmapLevelCount * layers, nup = 0;
-@@ -6783,8 +6786,9 @@ static void shmap_read(void) {
-     }
-     g_shmap_path = path;
-     const char *m = getenv("DM_MSL_DIR");
-+    NSString *msl_root = m ? @(m) : [NSString stringWithFormat:@"%s%s/build/cache/metal_shader_cache", getenv("DM_ROOT") ?: (getenv("HOME") ?: ""), getenv("DM_ROOT") ? "" : "/dm-work"];
-     // Library directory = <DM_MSL_DIR or default cache>/b-<translation chain version>: the version comes from dm/gfx/nvn/dmsh_chain.h (tools/dmsh_chain.py), one for every game; a host built from an old source tree only accepts libraries of the old version
--    g_msl_dir = [NSString stringWithFormat:@"%@/b-%s", m ? @(m) : [NSString stringWithFormat:@"%s%s/build/cache/metal_shader_cache", getenv("DM_ROOT") ?: (getenv("HOME") ?: ""), getenv("DM_ROOT") ? "" : "/dm-work"], DMSH_CHAIN];
-+    g_msl_dir = [NSString stringWithFormat:@"%@/b-%s", msl_root, DMSH_CHAIN];
-     if (![NSFileManager.defaultManager fileExistsAtPath:g_msl_dir]) {
-         NSString *image = [g_msl_dir stringByAppendingString:@".img"];
-         dm_msl_footer tf;
-@@ -11443,7 +11447,7 @@ static int pre_pair(NSString *vk, NSString *fk, int zero, PreLater *l) {
- // the same for the archive it makes offline, from the same files
- static NSString *pre_stamp(NSString *txt, int zero) {
-     NSData *d = [txt dataUsingEncoding:NSUTF8StringEncoding]; uint8_t h[CC_SHA256_DIGEST_LENGTH]; CC_SHA256(d.bytes, (CC_LONG)d.length, h);
--    return [NSString stringWithFormat:@"chain\t%s\ndepth\t%s\npairs\t%lu\t%02x%02x%02x%02x%02x%02x%02x%02x\n", DMSH_CHAIN, zero ? "near=0" : "near=-w", (unsigned long)d.length,
-+    return [NSString stringWithFormat:@"chain\tb-%s\ndepth\t%s\npairs\t%lu\t%02x%02x%02x%02x%02x%02x%02x%02x\n", DMSH_CHAIN, zero ? "near=0" : "near=-w", (unsigned long)d.length,
-             h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7]];
- }
- // The device's own prebuilt.tsv: that stamp, then whether the run found every library file its pairs need: "libs all", or "libs missing <file>" naming one it lacked (pre_lib_absent).
-@@ -12057,7 +12061,7 @@ static int pre_bundle_out(NSString *out, long lines) {
-         if (js && [fm fileExistsAtPath:js]) put(js, [out stringByAppendingPathComponent:[NSString stringWithFormat:@"prewarm-%02d.mtl4-json", k]]);
-         bytes += [[fm attributesOfItemAtPath:dst error:nil] fileSize]; k++;
-     }
--    NSString *stamp = [NSString stringWithFormat:@"chain\t%s\ndepth\t%s\nlines\t%ld\nfiles\t%d\n%@", DMSH_CHAIN, atomic_load(&g_depth_zero) ? "near=0" : "near=-w", lines, k, arch_os_build()];
-+    NSString *stamp = [NSString stringWithFormat:@"chain\tb-%s\ndepth\t%s\nlines\t%ld\nfiles\t%d\n%@", DMSH_CHAIN, atomic_load(&g_depth_zero) ? "near=0" : "near=-w", lines, k, arch_os_build()];
-     if (k) [stamp writeToFile:[out stringByAppendingPathComponent:@"prewarm.tsv"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
-     MLOG("pipeline prebuild: %d files (%.1f MB) for the app to bundle in %s", k, bytes / 1048576.0, out.UTF8String);
-     int ok = !bad && !atomic_load(&g_arch_cap_off);
-@@ -16352,7 +16356,7 @@ static void draw_(const p_draw *dw, const p_draw_idx *di) {
+@@ -20167,7 +20170,7 @@ static void draw_(const p_draw *dw, const p_draw_idx *di) {
      MTLPrimitiveType mp;
      if (g_wl.on) mp = MTLPrimitiveTypeTriangle;   // a wide line's quads (nvn_wline.inc)
      else switch (prim) {
@@ -4380,7 +4350,7 @@ index 3ed815e..098e95f 100644
          case 4: case 6: case 7: mp = MTLPrimitiveTypeTriangle; break; case 5: mp = MTLPrimitiveTypeTriangleStrip; break;   // 6 triangle fan, 7 quads: Metal has neither, expanded into triangle lists
          default: { static int n; if (n++ < 8) MLOG("[RED] primitive type %d not implemented (vertex %s hull %s domain %s fragment %s; draw skipped)", prim, pr->sh[0] ? pr->sh[0]->key : "-",
                                                      pr->sh[3] ? pr->sh[3]->key : "-", pr->sh[4] ? pr->sh[4]->key : "-", pr->sh[1] ? pr->sh[1]->key : "-"); }
-@@ -16451,20 +16455,31 @@ static void draw_(const p_draw *dw, const p_draw_idx *di) {
+@@ -20268,14 +20271,24 @@ static void draw_(const p_draw *dw, const p_draw_idx *di) {
      } else if (dw && prim == 6) {   // triangle fans (13 Sentinels): shared indices (0, i, i+1), first as the base vertex
          fan_ib_make();
          if (dw->count >= 3) enc_r_draw_indexed(en, mp, (dw->count - 2) * 3, MTLIndexTypeUInt32, g_fan_gpu, g_fan_ib.length, dw->instances > 0 ? dw->instances : 1, dw->first, dw->base_instance);
@@ -4388,11 +4358,11 @@ index 3ed815e..098e95f 100644
 +        if (dw->count >= 2) {
 +            uint32_t n = (uint32_t)dw->count;
 +            id<MTLBuffer> ab;
-+            size_t off = arena_alloc(((size_t)n * 2 * 4 + 15) & ~(size_t)15, &ab);
-+            uint32_t *d = (uint32_t *)((uint8_t *)ab.contents + off);
++            arena_at at = arena_take(((size_t)n * 2 * 4 + 15) & ~(size_t)15, &ab);
++            uint32_t *d = (uint32_t *)(void *)at.cpu;
 +            for (uint32_t i = 0; i < n - 1; i++) { d[i * 2] = i; d[i * 2 + 1] = i + 1; }
 +            d[(n - 1) * 2] = n - 1; d[(n - 1) * 2 + 1] = 0;
-+            enc_r_draw_indexed(en, mp, n * 2, MTLIndexTypeUInt32, g_cur_arena->gpu + off, (NSUInteger)n * 8, dw->instances > 0 ? dw->instances : 1, dw->first, dw->base_instance);
++            enc_r_draw_indexed(en, mp, n * 2, MTLIndexTypeUInt32, at.gpu, (NSUInteger)n * 8, dw->instances > 0 ? dw->instances : 1, dw->first, dw->base_instance);
 +        }
      } else if (dw) {
          if (dw->count && (dw->instances > 1 || dw->base_instance)) enc_r_draw_instanced(en, mp, dw->first, dw->count, dw->instances > 0 ? dw->instances : 1, dw->base_instance);
@@ -4401,22 +4371,13 @@ index 3ed815e..098e95f 100644
 -        if (prim == 6 || prim == 7) {
 -                                        // indexed triangle fans / quads (13 Sentinels): at replay the indices are read from guest memory and expanded into a 32-bit triangle list in this frame's arena (as for 8-bit indices)
 +        if (prim == 6 || prim == 7 || prim == 2) {
-+                                        // indexed line loops / fans / quads: expanded into line / triangle lists in this frame's arena
++                                        // indexed line loops / fans / quads: expanded into line / triangle lists in this frame's arena (as for 8-bit indices)
              int isz = di->itype == 0 ? 1 : di->itype == 1 ? 2 : 4;
 -            uint32_t nt = prim == 7 ? (uint32_t)(di->count / 4) * 2 : di->count >= 3 ? (uint32_t)di->count - 2 : 0;
 +            uint32_t nt = prim == 2 ? (uint32_t)di->count * 2 : prim == 7 ? (uint32_t)(di->count / 4) * 2 : di->count >= 3 ? (uint32_t)di->count - 2 : 0;
              if (!nt) return;
              void *mb; uint64_t mo; const uint8_t *src;
              if (!mtl_addr(di->ibuf, (uint64_t)di->count * isz, &mb, &mo) || !(src = [(__bridge id<MTLBuffer>)mb contents])) { RED_ONCE(22, "index buffer is in no memory pool"); return; }
--            if (pend_hits(di->ibuf, (uint64_t)di->count * isz)) RED_ONCE(73, "triangle fan / quad index buffer has GPU-side writes in this submission: expanded from the current content");
-+            if (pend_hits(di->ibuf, (uint64_t)di->count * isz)) RED_ONCE(73, "primitive index buffer has GPU-side writes in this submission: expanded from the current content");
-             src += mo;
--            id<MTLBuffer> ab; arena_at at = arena_take(((size_t)nt * 12 + 15) & ~(size_t)15, &ab);
-+            size_t cap = (prim == 2 ? (size_t)di->count * 2 : (size_t)nt * 3) * 4;
-+            id<MTLBuffer> ab; arena_at at = arena_take((cap + 15) & ~(size_t)15, &ab);
-             uint32_t *d = (uint32_t *)(void *)at.cpu;
-             // With primitive restart on, the restart index (compared before the base vertex is added) ends a fan or quad and the next one starts after it: they were joined across it,
-             // and the extra triangles cleared parts of Luigi's Mansion 3's cached shadow depth (straight light edges on the garage floor, PR #110). At most nt triangles come out
 diff --git a/dm/gfx/nvn/nvn_primitive.h b/dm/gfx/nvn/nvn_primitive.h
 index 3817791..58c2b60 100644
 --- a/dm/gfx/nvn/nvn_primitive.h
@@ -4465,7 +4426,7 @@ index 3817791..58c2b60 100644
      return used;
  }
 diff --git a/dm/gfx/tools/gl_shaders.py b/dm/gfx/tools/gl_shaders.py
-index 4d234a7..91f7b8c 100644
+index eadf6f7..df03d23 100644
 --- a/dm/gfx/tools/gl_shaders.py
 +++ b/dm/gfx/tools/gl_shaders.py
 @@ -27,7 +27,7 @@
@@ -4477,25 +4438,10 @@ index 4d234a7..91f7b8c 100644
  sys.path.insert(0, os.path.join(os.path.dirname(__file__), '../../tools'))
  from romfs import os, open
  sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-@@ -178,7 +178,13 @@ def fixups(t, stage, renamed=None):
-         args, end = call_args(t, m.end() - 1)
-         if len(args) == 3 and re.search(r'[A-Za-z_]\w*', re.sub(r'\b[iu]?vec[234]\b', '', args[2])):   # an offset with a variable in it
-             s_, p_, o_ = (x.strip() for x in args)
--            out.append(t[i:m.start()] + f'texture({s_}, ({p_}) + vec2({o_}) / vec2(textureSize({s_}, 0)))'); i = end
-+            if re.search(r'\bsampler2DArray\s+' + re.escape(s_) + r'\b', t):
-+                out.append(t[i:m.start()] + f'texture({s_}, ({p_}) + vec3(vec2({o_}) / vec2(textureSize({s_}, 0).xy), 0.0))')
-+            elif re.search(r'\bsampler3D\s+' + re.escape(s_) + r'\b', t):
-+                out.append(t[i:m.start()] + f'texture({s_}, ({p_}) + vec3({o_}) / vec3(textureSize({s_}, 0)))')
-+            else:
-+                out.append(t[i:m.start()] + f'texture({s_}, ({p_}) + vec2({o_}) / vec2(textureSize({s_}, 0)))')
-+            i = end
-     return ''.join(out) + t[i:]
- 
- def glsl_type(t, refl):
-@@ -297,6 +303,11 @@ def translate(src, stage, key, tmp):
-     open(g, 'w').write(fixups(pre, stage, renamed))
-     r = subprocess.run(['glslangValidator', '-V', '-R', '--aml', '--amb', '-S', stage, g, '-o', spv], capture_output=True, text=True)
+@@ -517,6 +517,11 @@ def translate(src, stage, key, tmp):
      if r.returncode: return 'glslang: ' + ' | '.join(l for l in (r.stdout + r.stderr).splitlines() if 'ERROR' in l and 'compilation' not in l)[:400]
+     active = active_default_uniforms(r.stdout)
+     if active is None: return 'glslang: could not read active uniform reflection'
 +    spv_opt = g + '.opt.spv'
 +    spirv_opt_bin = shutil.which('spirv-opt') or '/opt/homebrew/bin/spirv-opt'
 +    if os.path.exists(spirv_opt_bin):
@@ -4504,72 +4450,35 @@ index 4d234a7..91f7b8c 100644
      refl = json.loads(subprocess.run([SPIRV_CROSS, spv, '--reflect'], capture_output=True, text=True, check=True).stdout)
      for k in ('separate_images', 'separate_samplers', 'images', 'ssbos', 'push_constants'):
          if refl.get(k): return f'{k} are not implemented'
-diff --git a/dm/host/hle_audio.c b/dm/host/hle_audio.c
-index fe3d6d8..3e2e5f9 100644
---- a/dm/host/hle_audio.c
-+++ b/dm/host/hle_audio.c
-@@ -572,7 +572,7 @@ static void au_halt(aout *a) {
- static int real_audio(void) { const char *e = getenv("DM_AUDIO"); return e ? atoi(e) != 0 : TARGET_OS_IPHONE; }
- static void au_retry(aout *a, uint64_t now) {
-     a->stalled = 1;
--    a->retry_ms = a->retry_ms ? (a->retry_ms < 8000 ? a->retry_ms * 2 : 8000) : 1000;
-+    a->retry_ms = a->retry_ms ? (a->retry_ms < 1000 ? a->retry_ms * 2 : 1000) : 500;
-     a->retry_at = now + (uint64_t)a->retry_ms * 1000000;
- }
- static void au_replace(aout *a, int route) {
-@@ -647,7 +647,7 @@ static void au_request_start(aout *a) {
- // After 200 ms without a callback the silent sink takes over (the game's audio keeps its real-time pace) and the AudioUnit is retried after 1, 2, 4, 8 s. A late wake-up of the watchdog itself (the whole process was stopped) only restarts the count.
- // The time is read under g_aos_lock: the startup helper stamps wd_t under it too, and a watchdog time read before the lock was older than the stamp of an AudioUnit the return from the background had just
- // started (DRAGON QUEST VII Reimagined on an iPhone: "has not called back for 18446744073662 ms", a restart of a running AudioUnit)
--enum { WD_TICK_MS = 50, WD_STALL_MS = 200 };
-+enum { WD_TICK_MS = 50, WD_STALL_MS = 1200 };
- typedef struct { audio_stats stats; int id, ch; } audio_report;
- // Both consumers hold g_aos_lock. A local copy owns every log argument, so a slow log cannot hold up registry changes or retain a closed output.
- static int stats_take(aout *a, audio_report *r) {
-diff --git a/dm/host/hle_hid.c b/dm/host/hle_hid.c
-index b747547..296d4b2 100644
---- a/dm/host/hle_hid.c
-+++ b/dm/host/hle_hid.c
-@@ -1699,8 +1699,8 @@ HLE_FORCE("_ZN2nn3hid6system15PermitVibrationEb", "system permit vibration: cont
- // as on a Switch whose vibration setting is off (IsVibrationPermitted answers false and nothing is felt), so turning it on while the game runs works in a game that asked only once.
- HLE_FORCE("_ZN2nn3hid25GetVibrationDeviceHandlesEPNS0_21VibrationDeviceHandleEiRKjNS_4util10BitFlagSetILi32ENS0_12NpadStyleTagEEE", "vibration devices of the connected controller",
-           int, h_hid_VibHandles, uint32_t *h, int n, const uint32_t *id, uint32_t style) {
--    if (!h || !id || n <= 0 || !(style & style_of(*id)) || !dm_haptics_has_output()) {
--        if (getenv("DM_RUMBLE_LOG") && id) LOG("rumble: game asked for vibration handles of npad %u style %#x: none (connected style %#x, %s)", *id, style, style_of(*id), dm_haptics_has_output() ? "output ready" : "no output yet");
-+    if (!h || !id || n <= 0 || !(style & style_of(*id))) {
-+        if (getenv("DM_RUMBLE_LOG") && id) LOG("rumble: game asked for vibration handles of npad %u style %#x: none (connected style %#x)", *id, style, style_of(*id));
-         return 0;
-     }
-     npad_ref r = npad_resolve(*id);
 diff --git a/dm/host/hle_lifecycle.c b/dm/host/hle_lifecycle.c
-index 097687c..d509d52 100644
+index a4f908e..a5ab32c 100644
 --- a/dm/host/hle_lifecycle.c
 +++ b/dm/host/hle_lifecycle.c
-@@ -109,6 +109,8 @@ __attribute__((weak)) void dm_net_teardown(void) {}
- __attribute__((weak)) void dm_sdk16_teardown(void) {}
- __attribute__((weak)) void dm_hid_touch_teardown(void) {}
- __attribute__((weak)) void dm_fpslock_teardown(void) {}
+@@ -120,6 +120,8 @@ __attribute__((weak)) void dm_account_teardown(void) {}
+ __attribute__((weak)) void dm_stack_alloc_teardown(void) {}
+ __attribute__((weak)) void dm_thread_sig_teardown(void) {}
+ __attribute__((weak)) void dm_crash_teardown(void) {}
 +__attribute__((weak)) void dm_profile_reset(void) {}
 +__attribute__((weak)) void dm_host_preload_reset(void) {}
  void dm_host_teardown_for_shell(void) {
      if (g_term_src) { dispatch_source_cancel(g_term_src); g_term_src = NULL; }
-     dm_cheats_exit();
-@@ -144,5 +146,7 @@ void dm_host_teardown_for_shell(void) {
-     dm_guest_memory_release(1);
-     dm_ue_malloc_teardown();
+     if (g_prev_term_valid) { sigaction(SIGTERM, &g_prev_term_sa, NULL); g_prev_term_valid = 0; }
+@@ -161,5 +163,7 @@ void dm_host_teardown_for_shell(void) {
      dm_modules_teardown();
+     dm_thread_sig_teardown();
+     dm_crash_teardown();
 +    dm_profile_reset();
 +    dm_host_preload_reset();
      LOG("host torn down for shell game switch");
  }
 diff --git a/dm/host/hle_oe.c b/dm/host/hle_oe.c
-index 37a1e17..c764da1 100644
+index 9578800..9569a68 100644
 --- a/dm/host/hle_oe.c
 +++ b/dm/host/hle_oe.c
-@@ -474,20 +474,44 @@ HLE_FORCE("_ZN2nn2oe28SetResumeNotificationEnabledEb", "resume notification swit
- HLE_FORCE("_ZN2nn2oe42SetOperationModeChangedNotificationEnabledEb", "operation mode change notification switch", void, h_oe_SetOpModeNtf, unsigned on) { g_ntf_opmode = on & 0xff; }
- HLE_FORCE("_ZN2nn2oe44SetPerformanceModeChangedNotificationEnabledEb", "performance mode change notification switch", void, h_oe_SetPerfModeNtf, unsigned on) { g_ntf_perfmode = on & 0xff; }
- 
+@@ -500,19 +500,42 @@ static const char *oe_lang(void) {
+     }
+     return "en-US";
+ }
 +static const char *map_region_lang(const char *e) {
 +    static const struct { const char *from, *to; } tbl[] = {
 +        {"zh-Hans", "zh-CN"}, {"zh-Hant", "zh-TW"}, {"fr", "fr-FR"}, {"de", "de-DE"},
@@ -4580,14 +4489,13 @@ index 37a1e17..c764da1 100644
 +        if (!strcmp(e, tbl[i].from)) return tbl[i].to;
 +    return e;
 +}
- // nn::settings::LanguageCode = struct { char string[8]; }, 8 bytes returned by value in x0
- HLE_FORCE("_ZN2nn2oe18GetDesiredLanguageEv", "system language query; value from DM_LANG", uint64_t, h_oe_GetLang, void) {
-     const char *e = getenv("DM_LANG");
-+    const char *src = e && *e ? e : "en-US";
+ HLE_FORCE("_ZN2nn2oe18GetDesiredLanguageEv", "system language query; value from DM_LANG, else control.nacp", uint64_t, h_oe_GetLang, void) {
+-    const char *e = oe_lang();
++    const char *src = oe_lang();
 +    const char *r = getenv("DM_OE_LANG_REGION");
 +    if ((r && !strcmp(r, "1")) || strstr(dm_profile()->genv, "DM_OE_LANG_REGION=1")) src = map_region_lang(src);
      char code[8] = {0};
--    strncpy(code, e && *e ? e : "en-US", sizeof code - 1);
+-    strncpy(code, e, sizeof code - 1);
 +    strncpy(code, src, sizeof code - 1);
      uint64_t v; memcpy(&v, code, 8);
      return v;
@@ -4596,8 +4504,8 @@ index 37a1e17..c764da1 100644
  // The console's region (Animal Crossing: New Horizons 3.0.3): the SDK asks settings::system::GetRegionCode, which reaches set:sys. A region that fits the language the game is given:
 -// 0 Japan, 1 the Americas, 2 Europe, 4 Hong Kong / Taiwan / Korea (nn::settings::system::RegionCode; 3 Australia and 5 China are left out, no language points at them alone)
 +// 0 Japan, 1 the Americas, 2 Europe, 4 Hong Kong / Taiwan / Korea, 5 China (nn::settings::system::RegionCode)
- HLE_FORCE("_ZN2nn2oe13GetRegionCodeEv", "console region (set:sys); from DM_LANG", int, h_oe_GetRegion, void) {
-     const char *e = getenv("DM_LANG"); if (!e || !*e) e = "en-US";
+ HLE_FORCE("_ZN2nn2oe13GetRegionCodeEv", "console region (set:sys); from DM_LANG, else control.nacp", int, h_oe_GetRegion, void) {
+     const char *e = oe_lang();
 -    int r = !strncmp(e, "ja", 2) ? 0 : !strncmp(e, "ko", 2) || !strncmp(e, "zh", 2) ? 4 : !strcmp(e, "en-US") || !strcmp(e, "fr-CA") || !strcmp(e, "es-419") || !strcmp(e, "pt-BR") ? 1 : 2;
 +    int r;
 +    if (!strncmp(e, "ja", 2)) {
@@ -4615,7 +4523,7 @@ index 37a1e17..c764da1 100644
      return r;
  }
 diff --git a/dm/host/hle_profile.c b/dm/host/hle_profile.c
-index c141b04..00b4521 100644
+index 8f49470..feac184 100644
 --- a/dm/host/hle_profile.c
 +++ b/dm/host/hle_profile.c
 @@ -293,6 +293,11 @@ const struct dm_profile *dm_profile(void) {
@@ -4631,10 +4539,10 @@ index c141b04..00b4521 100644
      const struct dm_profile *p = dm_profile();
      LOG("game profile: %s (%s) from %s", p->id, p->name, p->source);
 diff --git a/dm/host/main.c b/dm/host/main.c
-index 05e5f01..daab151 100644
+index fe759d3..0e81f76 100644
 --- a/dm/host/main.c
 +++ b/dm/host/main.c
-@@ -172,6 +172,12 @@ void dm_host_preload_start(int argc, char **argv) {
+@@ -174,6 +174,12 @@ void dm_host_preload_start(int argc, char **argv) {
      pthread_attr_t a; pthread_attr_init(&a); pthread_attr_setstacksize(&a, 8 << 20);
      if (pthread_create(&g_pre.th, &a, preload_thread, NULL)) die("dm_host_preload_start: cannot start the thread");
  }
@@ -4645,40 +4553,10 @@ index 05e5f01..daab151 100644
 +    g_argc = 1; g_argv[0] = "game";
 +}
  int main(int argc, char **argv) {
+     if (argc == 2 && !strcmp(argv[1], "--check-tables")) { int dm_check_tables(void); return dm_check_tables(); }   // build-time check of the linked __DATA,swforce table (loader.c)
      { int mtl_pso_prebuild_tool(void); int r = mtl_pso_prebuild_tool(); if (r) return r == 2; }   // DM_PSO_PREBUILD=tool: what a first start would build, made with no game (nvn_mtl.m)
-     if (getenv("DM_PRELOAD")) dm_host_preload_start(argc, argv);   // Exercise the early-start path on Mac (on iOS it is called from the App's main())
-diff --git a/dm/host/save_sync.c b/dm/host/save_sync.c
-index 6f8b231..bd279e3 100644
---- a/dm/host/save_sync.c
-+++ b/dm/host/save_sync.c
-@@ -350,7 +350,7 @@ static int backup_dir(const char *save, const char *side, char *out, size_t n, i
-     return 0;
- }
- 
--// A DM_SAVE_SYNC value → <folder>/<title ID>/save.dmsync; 0 when sync is off
-+// A DM_SAVE_SYNC value → <folder>/<name or title ID>/save.dmsync (or <folder>/save.dmsync when already in the game's folder); 0 when sync is off
- static int cloud_path(const char *v, const char *title, char *out, size_t n) {
-     char dir[PATH_MAX], id[24];
-     if (!v || !*v || !strcmp(v, "0")) return 0;
-@@ -372,9 +372,14 @@ static int cloud_path(const char *v, const char *title, char *out, size_t n) {
-     size_t L = strlen(dir); while (L > 1 && dir[L - 1] == '/') dir[--L] = 0;
-     upper_title(title, id, sizeof id);
-     if (!*id || strchr(id, '/')) return 0;
--    // The game's own folder chosen instead of the one above it (a picker shows <folder>/<title ID> once another device has synced): taken as it is, not given a second <title ID>
-+    const char *direct = getenv("DM_SAVE_SYNC_DIRECT");
-+    if (direct && !strcmp(direct, "1")) return snprintf(out, n, "%s/save.dmsync", dir) < (int)n;
-+    const char *name = getenv("DM_SAVE_SYNC_NAME");
-     const char *last = strrchr(dir, '/');
--    if (!strcasecmp(last ? last + 1 : dir, id)) return snprintf(out, n, "%s/save.dmsync", dir) < (int)n;
-+    const char *base = last ? last + 1 : dir;
-+    // The game's own folder chosen instead of the one above it (by name or <title ID>): taken as it is, not nested twice
-+    if (!strcasecmp(base, id) || (name && *name && !strcmp(base, name))) return snprintf(out, n, "%s/save.dmsync", dir) < (int)n;
-+    if (name && *name && !strchr(name, '/') && strcmp(name, ".") && strcmp(name, "..")) return snprintf(out, n, "%s/%s/save.dmsync", dir, name) < (int)n;
-     return snprintf(out, n, "%s/%s/save.dmsync", dir, id) < (int)n;
- }
- static int cloud_file(const char *title, char *out, size_t n) { return cloud_path(getenv("DM_SAVE_SYNC"), title, out, n); }
 diff --git a/dm/ios/project-framework.yml b/dm/ios/project-framework.yml
-index 89208d2..4923ab1 100644
+index 527039c..c5e76a1 100644
 --- a/dm/ios/project-framework.yml
 +++ b/dm/ios/project-framework.yml
 @@ -84,7 +84,7 @@ targets:
@@ -4699,7 +4577,7 @@ index 89208d2..4923ab1 100644
        CLANG_ENABLE_OBJC_ARC: YES
        DEBUG_INFORMATION_FORMAT: dwarf
        GCC_WARN_INHIBIT_ALL_WARNINGS: YES
-@@ -190,7 +190,7 @@ targets:
+@@ -191,7 +191,7 @@ targets:
        GCC_C_LANGUAGE_STANDARD: gnu11
        SWIFT_VERSION: "5.0"
        OTHER_SWIFT_FLAGS: $(inherited) -Xcc -include -Xcc "$(SRCROOT)/Gen/framework/objc_namespace.h" -import-objc-header "$(SRCROOT)/Sources/DmGameMenu.h"
@@ -4728,44 +4606,14 @@ index 6513c4e..fa253a2 100644
  def area(s):
      m = re.match(r'_ZN(?:K)?2nn(\d+)(\w+)', s)
 diff --git a/dm/tools/patch_nso.py b/dm/tools/patch_nso.py
-index 54a8009..caaf765 100644
+index 3b3d793..b72c153 100644
 --- a/dm/tools/patch_nso.py
 +++ b/dm/tools/patch_nso.py
-@@ -759,21 +759,28 @@ m0 = struct.unpack_from('<I', IMG, 4)[0]
- assert IMG[m0:m0 + 4] == b'MOD0'
- ehs = m0 + struct.unpack_from('<i', IMG, m0 + 16)[0]
+@@ -805,6 +805,7 @@ assert IMG[m0:m0 + 4] == b'MOD0'
+ ehs_rel, ehe_rel = struct.unpack_from('<ii', IMG, m0 + 16)
+ ehs, ehe = m0 + ehs_rel, m0 + ehe_rel
  def rd(o, enc):
 +    if enc == 0xFF: return 0, 0
      fmt, app = enc & 0xF, enc & 0x70
--    v, sz = {0x3: (struct.unpack_from('<I', IMG, o)[0], 4), 0xB: (struct.unpack_from('<i', IMG, o)[0], 4),
-+    v, sz = {0x0: (struct.unpack_from('<Q', IMG, o)[0], 8),
-+             0x3: (struct.unpack_from('<I', IMG, o)[0], 4),
-+             0xB: (struct.unpack_from('<i', IMG, o)[0], 4),
-              0x4: (struct.unpack_from('<Q', IMG, o)[0], 8)}[fmt]
-     if app == 0x10: v += o
-     if app == 0x30: v += ehs
-     return v, sz
--_, penc, cenc, tenc = IMG[ehs:ehs + 4]
--o = ehs + 4
--_, s = rd(o, penc); o += s
--nfde, s = rd(o, cenc); o += s
- starts = set()
--for _ in range(nfde):
--    a, s = rd(o, tenc); o += s
--    _, s = rd(o, tenc); o += s
--    starts.add(a)
-+try:
-+    version, penc, cenc, tenc = IMG[ehs:ehs + 4]
-+    if version == 1:
-+        o = ehs + 4
-+        _, s = rd(o, penc); o += s
-+        nfde, s = rd(o, cenc); o += s
-+        for _ in range(nfde):
-+            a, s = rd(o, tenc); o += s
-+            _, s = rd(o, tenc); o += s
-+            starts.add(a)
-+except Exception:
-+    pass
- starts = sorted(x for x in starts if x < TEXT_END)
- 
- # ---- Linear scan to find all rewrite points (not relying on register read/write reports) ----
+     spec, sz = {0x0: ('<Q', 8), 0x2: ('<H', 2), 0x3: ('<I', 4), 0x4: ('<Q', 8),
+                 0xA: ('<h', 2), 0xB: ('<i', 4), 0xC: ('<q', 8)}[fmt]
