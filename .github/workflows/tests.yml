@@ -204,12 +204,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0   # the base commit comes with the history: a fetch without credentials fails on a private repository
       - name: Lint the changed notes files
         if: ${{ github.event_name == 'pull_request' }}
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          git fetch --no-tags --depth=1 origin "$BASE"
           files=$(git diff --name-only --diff-filter=d "$BASE" HEAD -- 'release-notes/*.md')
           if [ -z "$files" ]; then
             echo "No release notes file changed"
