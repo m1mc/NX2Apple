@@ -49,3 +49,5 @@
 0089-test-host-align-oe-region-and-nro-soft-refuse-ch.patch
 0090-games-add-notes-and-table-rows-for-hoa-and-unrav.patch
 0091-feat-ios-add-dm-jc-split-to-split-paired-joy-con.patch
+0092-fix-ios-map-split-joy-con-top-buttons-to-l-and-r.patch
+0093-test-ios-isolate-the-combined-joy-con-default-te.patch

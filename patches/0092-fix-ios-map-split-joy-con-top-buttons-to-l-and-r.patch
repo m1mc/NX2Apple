@@ -1,0 +1,76 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: m1mc <michaelymg@gmail.com>
+Date: Tue, 1 Dec 2026 23:34:42 -0800
+Subject: [PATCH] fix(ios): map split joy-con top buttons to l and r
+
+iOS reports no SL or SR for an Apple-combined Joy-Con (L/R): on iPadOS 27.2
+its physical input profile has 25 buttons and none of them is a rail button.
+With DM_JC_SPLIT=1 the left half therefore had no R and the right half no L.
+
+Let the top buttons stand in for the rail buttons in split mode: the left
+half plays L on L and R on ZL, the right half L on ZR and R on R. A
+sideways Joy-Con has no ZL or ZR on the console either. DM_JC_SPLIT=0 reads
+the controller as before.
+
+Upstream-Status: fork-only
+Reason: iOS reports no SL/SR for an Apple-combined Joy-Con (L/R), so DM_JC_SPLIT lets the top buttons stand in for them and each split half has both L and R
+Issue: none
+
+---
+ dm/ios/Sources/DmGamepad.m               |  4 ++--
+ dm/ios/tests/duo/Tests/DuoHarnessTests.m | 12 +++++++++++-
+ 2 files changed, 13 insertions(+), 3 deletions(-)
+
+diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
+index cdfa0fc..b98e3b1 100644
+--- a/dm/ios/Sources/DmGamepad.m
++++ b/dm/ios/Sources/DmGamepad.m
+@@ -757,14 +757,14 @@ static void split_half_input(GCExtendedGamepad *g, int side, uint64_t *m_out, in
+         if (g.dpad.right.isPressed) m |= DM_BTN_RIGHT;
+         if (g.dpad.down.isPressed) m |= DM_BTN_DOWN;
+         if (g.leftShoulder.isPressed) m |= DM_BTN_L;
+-        if (g.leftTrigger.isPressed) m |= DM_BTN_ZL;
++        if (g.leftTrigger.isPressed) m |= DM_BTN_R;   // iOS reports no SL/SR for a combined Joy-Con: its top buttons stand in for them (L as SL, ZL as SR), as a sideways Joy-Con has no ZL/ZR
+         if (g.buttonOptions && g.buttonOptions.isPressed) m |= DM_BTN_MINUS;
+         if (g.leftThumbstickButton && g.leftThumbstickButton.isPressed) m |= DM_BTN_LS;
+         raw[0] = axis(g.leftThumbstick.xAxis.value); raw[1] = axis(g.leftThumbstick.yAxis.value);
+     } else {
+         m = dm_pad_face(g);
+         if (g.rightShoulder.isPressed) m |= DM_BTN_R;
+-        if (g.rightTrigger.isPressed) m |= DM_BTN_ZR;
++        if (g.rightTrigger.isPressed) m |= DM_BTN_L;   // ZR as SL, R as SR (see the left half)
+         if (g.buttonMenu.isPressed) m |= DM_BTN_PLUS;
+         if (g.rightThumbstickButton && g.rightThumbstickButton.isPressed) m |= DM_BTN_RS;
+         raw[0] = axis(g.rightThumbstick.xAxis.value); raw[1] = axis(g.rightThumbstick.yAxis.value);
+diff --git a/dm/ios/tests/duo/Tests/DuoHarnessTests.m b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
+index b932f3e..754c824 100644
+--- a/dm/ios/tests/duo/Tests/DuoHarnessTests.m
++++ b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
+@@ -2139,6 +2139,11 @@ - (void)testZCombinedJoyConSplitModeAssignsTwoIndependentSidewaysPlayers {
+         [self deliverSnapshotChangeFor:jc1 button:jc1.extendedGamepad.leftShoulder value:1];
+         XCTAssertEqual(duo_harness_state().players[1].buttons, DM_BTN_L);
+         [self deliverSnapshotChangeFor:jc1 button:jc1.extendedGamepad.leftShoulder value:0];
++        // iOS reports no SL/SR for a combined Joy-Con: ZL stands in for the left half's SR, so it plays R, never ZL
++        [self deliverSnapshotChangeFor:jc1 button:jc1.extendedGamepad.leftTrigger value:1];
++        XCTAssertEqual(duo_harness_state().players[1].buttons, DM_BTN_R);
++        XCTAssertEqual(duo_harness_state().players[2].buttons, 0u);
++        [self deliverSnapshotChangeFor:jc1 button:jc1.extendedGamepad.leftTrigger value:0];
+         [self deliverDirectionPad:jc1.extendedGamepad.leftThumbstick forController:jc1 x:0.0f y:1.0f];
+         state = duo_harness_state();
+         XCTAssertEqual(state.players[1].lx, -32767);
+@@ -2153,9 +2158,14 @@ - (void)testZCombinedJoyConSplitModeAssignsTwoIndependentSidewaysPlayers {
+         [self deliverSnapshotChangeFor:jc1 button:jc1.extendedGamepad.buttonA value:1];
+         XCTAssertEqual(duo_harness_state().players[2].buttons, DM_BTN_B);
+         [self deliverSnapshotChangeFor:jc1 button:jc1.extendedGamepad.buttonA value:0];
++        // ZR stands in for the right half's SL (L) and R for its SR (R), so each sideways player has both L and R
+         [self deliverSnapshotChangeFor:jc1 button:jc1.extendedGamepad.rightTrigger value:1];
+-        XCTAssertEqual(duo_harness_state().players[2].buttons, DM_BTN_ZR);
++        XCTAssertEqual(duo_harness_state().players[2].buttons, DM_BTN_L);
+         [self deliverSnapshotChangeFor:jc1 button:jc1.extendedGamepad.rightTrigger value:0];
++        [self deliverSnapshotChangeFor:jc1 button:jc1.extendedGamepad.rightShoulder value:1];
++        XCTAssertEqual(duo_harness_state().players[2].buttons, DM_BTN_R);
++        XCTAssertEqual(duo_harness_state().players[1].buttons, 0u);
++        [self deliverSnapshotChangeFor:jc1 button:jc1.extendedGamepad.rightShoulder value:0];
+         [self deliverDirectionPad:jc1.extendedGamepad.rightThumbstick forController:jc1 x:0.0f y:1.0f];
+         state = duo_harness_state();
+         XCTAssertEqual(state.players[2].lx, 32767);

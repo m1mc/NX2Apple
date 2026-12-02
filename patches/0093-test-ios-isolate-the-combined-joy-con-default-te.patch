@@ -1,0 +1,57 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: m1mc <michaelymg@gmail.com>
+Date: Tue, 1 Dec 2026 23:34:42 -0800
+Subject: [PATCH] test(ios): isolate the combined joy-con default test from
+ press to join
+
+testLiveJoyConsJoinOnButtonAndKeepPromptInputOutOfGame leaves a pad built
+with DM_PAD_PRESS_TO_JOIN=1, so in a run of the Joy-Con tests the default
+test saw no player until a button press and failed. Build a fresh pad with
+DM_JC_SPLIT and DM_PAD_PRESS_TO_JOIN unset, and restore the harness pad
+afterwards, as the split tests do.
+
+Upstream-Status: fork-only
+Reason: Keeps the DM_JC_SPLIT default-mode test from inheriting another test's press-to-join pad
+Issue: none
+
+---
+ dm/ios/tests/duo/Tests/DuoHarnessTests.m | 17 ++++++++++++++++-
+ 1 file changed, 16 insertions(+), 1 deletion(-)
+
+diff --git a/dm/ios/tests/duo/Tests/DuoHarnessTests.m b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
+index 754c824..4ba8dd5 100644
+--- a/dm/ios/tests/duo/Tests/DuoHarnessTests.m
++++ b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
+@@ -2077,8 +2077,16 @@ - (void)testZCombinedJoyConDefaultKeepsSingleMergedPlayerWithoutRegression {
+     UIViewController *root = [self harnessRootViewController];
+     XCTAssertNotNil(root);
+     char *savedSplit = getenv("DM_JC_SPLIT") ? strdup(getenv("DM_JC_SPLIT")) : NULL;
++    char *savedJoin = getenv("DM_PAD_PRESS_TO_JOIN") ? strdup(getenv("DM_PAD_PRESS_TO_JOIN")) : NULL;
++    UIView *savedPad = [root valueForKey:@"pad"];
++    CGRect bounds = root.view.bounds;
++
++    // A fresh pad with the defaults: an earlier test's pad may still have DM_PAD_PRESS_TO_JOIN=1, which makes a controller wait for a press
+     unsetenv("DM_JC_SPLIT");
+-    dm_setting_live("DM_JC_SPLIT", "0");
++    unsetenv("DM_PAD_PRESS_TO_JOIN");
++    dm_gamepad_teardown();
++    UIView *tempPad = dm_gamepad_view(bounds);
++    dm_gamepad_arrange(tempPad, dm_layout(bounds, UIEdgeInsetsZero, NO, CGRectNull, DM_PICTURE_16_9));
+ 
+     GCController *jc = [self combinedJoyConController];
+     @try {
+@@ -2103,7 +2111,14 @@ - (void)testZCombinedJoyConDefaultKeepsSingleMergedPlayerWithoutRegression {
+         [self deliverDirectionPad:jc.extendedGamepad.rightThumbstick forController:jc x:0.0f y:0.0f];
+     } @finally {
+         [self setHarnessControllers:@[] notification:GCControllerDidDisconnectNotification];
++        dm_gamepad_teardown();
+         if (savedSplit) { setenv("DM_JC_SPLIT", savedSplit, 1); free(savedSplit); } else unsetenv("DM_JC_SPLIT");
++        if (savedJoin) { setenv("DM_PAD_PRESS_TO_JOIN", savedJoin, 1); free(savedJoin); } else unsetenv("DM_PAD_PRESS_TO_JOIN");
++        UIView *restoredPad = dm_gamepad_view(bounds);
++        [root.view addSubview:restoredPad];
++        [root setValue:restoredPad forKey:@"pad"];
++        [savedPad removeFromSuperview];
++        dm_gamepad_arrange(restoredPad, dm_layout(bounds, UIEdgeInsetsZero, NO, CGRectNull, DM_PICTURE_16_9));
+     }
+ }
+ 
