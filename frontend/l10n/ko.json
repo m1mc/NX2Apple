@@ -1,12 +1,5 @@
 {
-  "_language": {
-    "locales": [
-      "ko",
-      "korean",
-      "한국어"
-    ],
-    "name": "한국어"
-  },
+  "_language": {"locales": ["ko", "korean", "한국어"], "name": "한국어"},
   "activity.averageSession": "평균 %@",
   "activity.button": "플레이 기록",
   "activity.dayCount": "%lld일",
@@ -2054,6 +2047,8 @@
   "launch.set.DM_FRAMEGEN": "프레임 생성",
   "launch.set.DM_FRAMEGEN.note": "게임이 초당 30프레임을 그리는 동안 60프레임을 표시합니다. MetalFX가 두 프레임 사이에 새 프레임을 만들어 60 fps보다 부하와 발열이 적지만, 입력 지연이 약간 늘어나고 빠른 움직임에서 잔상이 생길 수 있습니다.",
   "launch.set.DM_FULLSCREEN": "화면 모드",
+  "launch.set.DM_JC_SPLIT": "페어링된 Joy-Con (L/R) 분리",
+  "launch.set.DM_JC_SPLIT.note": "페어링된 좌우 Joy-Con을 2인용 가로 컨트롤러 2개로 분리해 사용합니다. 끄면 하나의 일반 컨트롤러로 동작합니다.",
   "launch.set.DM_LANG": "게임 언어",
   "launch.set.DM_METAL_HUD": "성능 HUD",
   "launch.set.DM_MIC": "마이크",
@@ -2068,8 +2063,6 @@
   "launch.set.DM_NVN_TEX_MIP_SKIP.note": "큰 정적 텍스처의 최상위 밉 레벨을 건너뛰어 GPU 메모리와 발열을 줄입니다. 다음 실행 시 적용됩니다.",
   "launch.set.DM_OPMODE": "콘솔 모드",
   "launch.set.DM_PAD_PRESS_TO_JOIN": "버튼을 눌러 참가",
-  "launch.set.DM_JC_SPLIT": "페어링된 Joy-Con (L/R) 분리",
-  "launch.set.DM_JC_SPLIT.note": "페어링된 좌우 Joy-Con을 2인용 가로 컨트롤러 2개로 분리해 사용합니다. 끄면 하나의 일반 컨트롤러로 동작합니다.",
   "launch.set.DM_PICTURE_FIT": "화면",
   "launch.set.DM_PICTURE_FIT.note": "채우기는 게임의 16:9 화면을 잘라 화면을 덮습니다. 가장자리 근처의 체력 바, 자막, 지도가 잘릴 수 있습니다. 자르지 않고 전체 화면으로 보려면 게임마다 패치가 필요합니다.",
   "launch.set.DM_PRESENT_INTERVAL": "프레임 속도",

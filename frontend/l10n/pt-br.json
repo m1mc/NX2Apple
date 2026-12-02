@@ -1,12 +1,5 @@
 {
-  "_language": {
-    "locales": [
-      "pt-br",
-      "pt",
-      "portuguese"
-    ],
-    "name": "Português (Brasil)"
-  },
+  "_language": {"locales": ["pt-br", "pt", "portuguese"], "name": "Português (Brasil)"},
   "activity.averageSession": "Média %@",
   "activity.button": "Registro de atividade",
   "activity.dayCount": "%lld dias",
@@ -2054,6 +2047,8 @@
   "launch.set.DM_FRAMEGEN": "Geração de quadros",
   "launch.set.DM_FRAMEGEN.note": "Mostra 60 quadros por segundo enquanto o jogo desenha 30. O MetalFX cria um quadro entre cada par, com menos trabalho e calor que a 60 fps, um pouco mais de atraso de entrada e possíveis rastros em movimentos rápidos.",
   "launch.set.DM_FULLSCREEN": "Modo de tela",
+  "launch.set.DM_JC_SPLIT": "Dividir Joy-Con (L/R) pareados",
+  "launch.set.DM_JC_SPLIT.note": "Use um par de Joy-Con (L/R) pareados como dois controles horizontais para dois jogadores. Desativado usa-os como um único controle.",
   "launch.set.DM_LANG": "Idioma do jogo",
   "launch.set.DM_METAL_HUD": "HUD de desempenho",
   "launch.set.DM_MIC": "Microfone",
@@ -2068,8 +2063,6 @@
   "launch.set.DM_NVN_TEX_MIP_SKIP.note": "Ignora os níveis mip superiores de texturas estáticas grandes para economizar memória GPU e reduzir o calor. Vale no próximo início.",
   "launch.set.DM_OPMODE": "Modo do console",
   "launch.set.DM_PAD_PRESS_TO_JOIN": "Pressione um botão para entrar",
-  "launch.set.DM_JC_SPLIT": "Dividir Joy-Con (L/R) pareados",
-  "launch.set.DM_JC_SPLIT.note": "Use um par de Joy-Con (L/R) pareados como dois controles horizontais para dois jogadores. Desativado usa-os como um único controle.",
   "launch.set.DM_PICTURE_FIT": "Imagem",
   "launch.set.DM_PICTURE_FIT.note": "Preencher corta a imagem 16:9 do jogo para cobrir a tela. Barras de vida, legendas ou mapas perto das bordas podem ser cortados. Uma imagem em tela cheia sem corte precisa de um patch para cada jogo.",
   "launch.set.DM_PRESENT_INTERVAL": "Taxa de quadros",

@@ -1,13 +1,5 @@
 {
-  "_language": {
-    "locales": [
-      "de",
-      "german",
-      "deutsch"
-    ],
-    "name": "Deutsch",
-    "order": 3
-  },
+  "_language": {"locales": ["de", "german", "deutsch"], "name": "Deutsch", "order": 3},
   "activity.averageSession": "Schnitt %@",
   "activity.button": "Aktivitätslog",
   "activity.dayCount": "%lld Tage",
@@ -2055,6 +2047,8 @@
   "launch.set.DM_FRAMEGEN": "Bildgenerierung",
   "launch.set.DM_FRAMEGEN.note": "Zeigt 60 Bilder pro Sekunde, während das Spiel 30 zeichnet. MetalFX erzeugt zwischen je zwei Bildern ein Zwischenbild, mit weniger Aufwand und Wärme als bei 60 fps, etwas mehr Eingabeverzögerung und möglichen Schlieren bei schnellen Bewegungen.",
   "launch.set.DM_FULLSCREEN": "Anzeigemodus",
+  "launch.set.DM_JC_SPLIT": "Gekoppelte Joy-Con (L/R) teilen",
+  "launch.set.DM_JC_SPLIT.note": "Ein gekoppeltes Joy-Con-Paar (L/R) als zwei quer gehaltene Controller für zwei Spieler nutzen. Aus verwendet sie als einen Controller.",
   "launch.set.DM_LANG": "Spielsprache",
   "launch.set.DM_METAL_HUD": "Leistungsanzeige",
   "launch.set.DM_MIC": "Mikrofon",
@@ -2069,8 +2063,6 @@
   "launch.set.DM_NVN_TEX_MIP_SKIP.note": "Überspringt oberste Mip-Stufen großer statischer Texturen, um GPU-Speicher und Wärme zu senken. Wirkt ab dem nächsten Start.",
   "launch.set.DM_OPMODE": "Konsolenmodus",
   "launch.set.DM_PAD_PRESS_TO_JOIN": "Zum Beitreten eine Taste drücken",
-  "launch.set.DM_JC_SPLIT": "Gekoppelte Joy-Con (L/R) teilen",
-  "launch.set.DM_JC_SPLIT.note": "Ein gekoppeltes Joy-Con-Paar (L/R) als zwei quer gehaltene Controller für zwei Spieler nutzen. Aus verwendet sie als einen Controller.",
   "launch.set.DM_PICTURE_FIT": "Bild",
   "launch.set.DM_PICTURE_FIT.note": "Füllen schneidet das 16:9-Bild des Spiels zu, damit es den Bildschirm ausfüllt. Lebensleisten, Untertitel oder Karten am Rand können abgeschnitten werden. Ein Vollbild ohne Zuschnitt braucht einen Patch für jedes Spiel.",
   "launch.set.DM_PRESENT_INTERVAL": "Bildrate",

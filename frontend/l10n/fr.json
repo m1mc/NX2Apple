@@ -1,12 +1,5 @@
 {
-  "_language": {
-    "locales": [
-      "fr",
-      "french"
-    ],
-    "name": "Français",
-    "order": 4
-  },
+  "_language": {"locales": ["fr", "french"], "name": "Français", "order": 4},
   "activity.averageSession": "Moyenne %@",
   "activity.button": "Journal d’activité",
   "activity.dayCount": "%lld jours",
@@ -2054,6 +2047,8 @@
   "launch.set.DM_FRAMEGEN": "Génération d’images",
   "launch.set.DM_FRAMEGEN.note": "Affiche 60 images par seconde pendant que le jeu en dessine 30. MetalFX crée une image entre chaque paire, avec moins d’effort et de chauffe qu’à 60 fps, un peu plus de latence d’entrée et un possible flou de traînée sur les mouvements rapides.",
   "launch.set.DM_FULLSCREEN": "Mode d’affichage",
+  "launch.set.DM_JC_SPLIT": "Séparer les Joy-Con (L/R) jumelés",
+  "launch.set.DM_JC_SPLIT.note": "Utiliser une paire de Joy-Con (L/R) jumelés comme deux manettes horizontales pour deux joueurs. Désactivé, ils forment une seule manette.",
   "launch.set.DM_LANG": "Langue du jeu",
   "launch.set.DM_METAL_HUD": "HUD de performances",
   "launch.set.DM_MIC": "Micro",
@@ -2068,8 +2063,6 @@
   "launch.set.DM_NVN_TEX_MIP_SKIP.note": "Ignore les niveaux mip supérieurs des grandes textures statiques pour économiser la mémoire GPU et réduire la chaleur. S’applique au prochain lancement.",
   "launch.set.DM_OPMODE": "Mode de la console",
   "launch.set.DM_PAD_PRESS_TO_JOIN": "Appuyer sur un bouton pour rejoindre",
-  "launch.set.DM_JC_SPLIT": "Séparer les Joy-Con (L/R) jumelés",
-  "launch.set.DM_JC_SPLIT.note": "Utiliser une paire de Joy-Con (L/R) jumelés comme deux manettes horizontales pour deux joueurs. Désactivé, ils forment une seule manette.",
   "launch.set.DM_PICTURE_FIT": "Image",
   "launch.set.DM_PICTURE_FIT.note": "Remplir recadre l’image 16:9 du jeu pour couvrir l’écran. Les barres de vie, sous-titres ou cartes près des bords peuvent être coupés. Une image plein écran sans recadrage demande un patch pour chaque jeu.",
   "launch.set.DM_PRESENT_INTERVAL": "Fréquence d’images",
