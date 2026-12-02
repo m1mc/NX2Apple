@@ -22785,6 +22785,70 @@
         }
       }
     },
+    "Play a paired left + right Joy-Con as two sideways controllers for two players. Off uses them as one full controller.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein gekoppeltes Joy-Con-Paar (L/R) als zwei quer gehaltene Controller für zwei Spieler nutzen. Aus verwendet sie als einen Controller."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Play a paired left + right Joy-Con as two sideways controllers for two players. Off uses them as one full controller."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa un par de Joy-Con (L/R) emparejados como dos mandos horizontales para dos jugadores. Desactivado los usa como un solo mando."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utiliser une paire de Joy-Con (L/R) jumelés comme deux manettes horizontales pour deux joueurs. Désactivé, ils forment une seule manette."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa una coppia di Joy-Con (L/R) abbinati come due controller orizzontali per due giocatori. Disattivato li usa come un solo controller."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ペアリング済みの Joy-Con (L/R) を2人用の横持ちコントローラー2本として使います。オフでは1本のコントローラーとして動作します。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "페어링된 좌우 Joy-Con을 2인용 가로 컨트롤러 2개로 분리해 사용합니다. 끄면 하나의 일반 컨트롤러로 동작합니다."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use um par de Joy-Con (L/R) pareados como dois controles horizontais para dois jogadores. Desativado usa-os como um único controle."
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Spela med ett parkopplat Joy-Con-par (L/R) som två horisontella handkontroller för två spelare. Av använder dem som en handkontroll."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将已配对的一对红蓝 Joy-Con 拆分为两个独立横握单手柄供双人游玩。关闭时合二为一作为完整手柄。"
+          }
+        }
+      }
+    },
     "Play history": {
       "localizations": {
         "de": {
@@ -29757,6 +29821,70 @@
           "stringUnit": {
             "state": "translated",
             "value": "西班牙语"
+          }
+        }
+      }
+    },
+    "Split paired Joy-Con (L/R)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gekoppelte Joy-Con (L/R) teilen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Split paired Joy-Con (L/R)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dividir Joy-Con (L/R) emparejados"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Séparer les Joy-Con (L/R) jumelés"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dividi Joy-Con (L/R) abbinati"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ペアの Joy-Con (L/R) を分割"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "페어링된 Joy-Con (L/R) 분리"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dividir Joy-Con (L/R) pareados"
+          }
+        },
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dela parkopplade Joy-Con (L/R)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拆分已配对 Joy-Con (L/R)"
           }
         }
       }

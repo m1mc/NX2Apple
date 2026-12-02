@@ -12,6 +12,7 @@ public enum ShellInGameMenu {
         "DM_SHOW_FPS",
         "DM_AUDIO_MIX",
         "DM_METAL_HUD",
+        "DM_JC_SPLIT",
     ]
 
     public struct Item: Codable, Equatable, Sendable {

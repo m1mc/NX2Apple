@@ -1,5 +1,11 @@
 {
-  "_language": {"locales": ["ja", "japanese"], "name": "日本語"},
+  "_language": {
+    "locales": [
+      "ja",
+      "japanese"
+    ],
+    "name": "日本語"
+  },
   "activity.averageSession": "平均 %@",
   "activity.button": "プレイ記録",
   "activity.dayCount": "%lld日間",
@@ -2061,6 +2067,8 @@
   "launch.set.DM_NVN_TEX_MIP_SKIP.note": "大きな静的テクスチャの最上位ミップを省いて GPU メモリと発熱を抑えます。次回起動時に反映されます。",
   "launch.set.DM_OPMODE": "本体モード",
   "launch.set.DM_PAD_PRESS_TO_JOIN": "ボタンを押して参加",
+  "launch.set.DM_JC_SPLIT": "ペアの Joy-Con (L/R) を分割",
+  "launch.set.DM_JC_SPLIT.note": "ペアリング済みの Joy-Con (L/R) を2人用の横持ちコントローラー2本として使います。オフでは1本のコントローラーとして動作します。",
   "launch.set.DM_PICTURE_FIT": "映像",
   "launch.set.DM_PICTURE_FIT.note": "「全体に表示」は、ゲームの 16:9 の映像を切り取って画面全体を覆います。端の近くにある体力ゲージ、字幕、マップなどが切れることがあります。切り取らずに全画面表示するには、ゲームごとのパッチが必要です。",
   "launch.set.DM_PRESENT_INTERVAL": "フレームレート",

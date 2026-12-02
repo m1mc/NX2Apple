@@ -1,5 +1,12 @@
 {
-  "_language": {"locales": ["it", "italian", "italiano"], "name": "Italiano"},
+  "_language": {
+    "locales": [
+      "it",
+      "italian",
+      "italiano"
+    ],
+    "name": "Italiano"
+  },
   "activity.averageSession": "Media %@",
   "activity.button": "Diario attività",
   "activity.dayCount": "%lld giorni",
@@ -2061,6 +2068,8 @@
   "launch.set.DM_NVN_TEX_MIP_SKIP.note": "Salta i livelli mip superiori delle grandi texture statiche per risparmiare memoria GPU e ridurre il calore. Si applica al prossimo avvio.",
   "launch.set.DM_OPMODE": "Modalità console",
   "launch.set.DM_PAD_PRESS_TO_JOIN": "Premi un pulsante per unirti",
+  "launch.set.DM_JC_SPLIT": "Dividi Joy-Con (L/R) abbinati",
+  "launch.set.DM_JC_SPLIT.note": "Usa una coppia di Joy-Con (L/R) abbinati come due controller orizzontali per due giocatori. Disattivato li usa come un solo controller.",
   "launch.set.DM_PICTURE_FIT": "Immagine",
   "launch.set.DM_PICTURE_FIT.note": "Riempi ritaglia l’immagine 16:9 del gioco per coprire lo schermo. Barre della salute, sottotitoli o mappe vicino ai bordi possono venire tagliati. Un’immagine a schermo intero senza ritaglio richiede una patch per ogni gioco.",
   "launch.set.DM_PRESENT_INTERVAL": "Fotogrammi al secondo",

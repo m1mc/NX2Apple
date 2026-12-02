@@ -1,5 +1,11 @@
 {
-  "_language": {"locales": ["en"], "name": "English", "order": 1},
+  "_language": {
+    "locales": [
+      "en"
+    ],
+    "name": "English",
+    "order": 1
+  },
   "activity.averageSession": "Average %@",
   "activity.button": "Activity Log",
   "activity.dayCount": "%lld days",
@@ -2061,6 +2067,8 @@
   "launch.set.DM_NVN_TEX_MIP_SKIP.note": "Skips top mip levels of large static textures to save GPU memory and reduce heat. Takes effect on next launch.",
   "launch.set.DM_OPMODE": "Console mode",
   "launch.set.DM_PAD_PRESS_TO_JOIN": "Press a button to join",
+  "launch.set.DM_JC_SPLIT": "Split paired Joy-Con (L/R)",
+  "launch.set.DM_JC_SPLIT.note": "Play a paired left + right Joy-Con as two sideways controllers for two players. Off uses them as one full controller.",
   "launch.set.DM_PICTURE_FIT": "Picture",
   "launch.set.DM_PICTURE_FIT.note": "Fill crops the game's 16:9 picture to cover the screen. Health bars, subtitles or maps near the edges can be cut off. A full-screen picture without cropping needs a patch for each game.",
   "launch.set.DM_PRESENT_INTERVAL": "Frame rate",

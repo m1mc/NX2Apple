@@ -1,0 +1,706 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: m1mc <michaelymg@gmail.com>
+Date: Sun, 29 Nov 2026 11:40:44 -0800
+Subject: [PATCH] feat(ios): add DM_JC_SPLIT to split paired joy-con (l/r) into
+ two players
+
+Upstream-Status: fork-only
+Reason: Add opt-in DM_JC_SPLIT setting and live menu toggle so paired Switch Joy-Con (L/R) controllers split into two independent sideways players for 3+ player co-op on iOS.
+Issue: none
+
+---
+ dm/games/settings.tsv                         |   1 +
+ dm/host/pad_slots.h                           |   4 +
+ dm/ios/Sources/DmGameMenu.h                   |   1 +
+ dm/ios/Sources/DmGamepad.m                    | 191 +++++++++++++--
+ dm/ios/Sources/GameMenu.swift                 |   4 +-
+ dm/ios/Sources/front_ios.m                    |   9 +
+ dm/ios/tests/duo/Sources/DuoRuntimeStubs.m    |   5 +
+ dm/ios/tests/duo/Tests/DuoGameMenuTests.swift |  27 +++
+ dm/ios/tests/duo/Tests/DuoHarnessTests.m      | 221 ++++++++++++++++++
+ dm/tools/tests/test_launcher_settings.py      |   2 +-
+ 10 files changed, 443 insertions(+), 22 deletions(-)
+
+diff --git a/dm/games/settings.tsv b/dm/games/settings.tsv
+index edd5209..2663beb 100644
+--- a/dm/games/settings.tsv
++++ b/dm/games/settings.tsv
+@@ -40,6 +40,7 @@ DM_RUMBLE	toggle	-	1	always	Controls	Game rumble		level=basic
+ DM_RUMBLE_GAIN	range	0:3:0.1	1.0	always	Controls	Rumble strength		needs=DM_RUMBLE=1
+ DM_RUMBLE_MIN	range	0:0.9:0.05	0	always	Controls	Rumble cutoff
+ DM_PAD_PRESS_TO_JOIN	toggle	-	0	always	Controls	Press a button to join
++DM_JC_SPLIT	toggle	-	0	platform:ios	Controls	Split paired Joy-Con (L/R)	Play a paired left + right Joy-Con as two sideways controllers for two players. Off uses them as one full controller.
+ DM_SW2	toggle	-	0	always	Controls	Switch 2 controllers	Plays Joy-Con 2 and Pro Controller 2 over Bluetooth: hold Sync on one during the game to pair it (on iPhone and iPad, after each start). The system asks once for Bluetooth access.
+ DM_MIC	toggle	-	0	mac-mic	Controls	Microphone	Lets the game hear your microphone. macOS asks for access when you launch with this enabled.	level=basic
+ DM_MIC_GAIN	range	1:8:0.5	1	mac-mic	Controls	Microphone gain		needs=DM_MIC=1
+diff --git a/dm/host/pad_slots.h b/dm/host/pad_slots.h
+index 88ce8df..adc9a9f 100644
+--- a/dm/host/pad_slots.h
++++ b/dm/host/pad_slots.h
+@@ -37,6 +37,10 @@ static int pad_slot_free(pad_slots *s, const void *owner) {
+     int p = pad_slot_of(s, owner); if (p >= 0) s->owner[p] = NULL;
+     return p;
+ }
++static int pad_slot_drop(pad_slots *s, const void *owner) {
++    int p = pad_slot_of(s, owner); if (p >= 0) { s->owner[p] = NULL; s->last[p][0] = 0; }
++    return p;
++}
+ static uint32_t pad_slot_mask(const pad_slots *s) {   // bit p: slot p is held
+     uint32_t m = 0; for (int i = 0; i < DM_PLAYERS; i++) if (s->owner[i]) m |= 1u << i;
+     return m;
+diff --git a/dm/ios/Sources/DmGameMenu.h b/dm/ios/Sources/DmGameMenu.h
+index 7e93bae..b97d122 100644
+--- a/dm/ios/Sources/DmGameMenu.h
++++ b/dm/ios/Sources/DmGameMenu.h
+@@ -12,6 +12,7 @@ int dm_pad_layout(void);   // DmGamepad.m: 0 = 2D, 1 = 3D, 2 = Tap (DM_GAME_PAD_
+ bool dm_pad_layout_offered(int layout);   // Tap only in handheld mode
+ void dm_pad_layout_set(int layout);   // releases every touch first, and is saved for the next start
+ void dm_gamepad_touch_feedback(bool on);   // DM_TOUCH_HAPTICS
++void dm_gamepad_jc_split_changed(bool on);   // DM_JC_SPLIT
+ bool dm_setting_live(const char *env, const char *value);
+ bool dm_tv_connected(void);   // front_ios.m: true while an external display presents the game window
+ void *dm_quit_menu(void);   // front_ios.m: the menu's last item, Quit <game>, which opens the quit prompt (a retained UIMenu, shown inline)   // front_ios.m: value NULL asks whether the running game takes env at once; otherwise applies it
+diff --git a/dm/ios/Sources/DmGamepad.m b/dm/ios/Sources/DmGamepad.m
+index edb359a..cdfa0fc 100644
+--- a/dm/ios/Sources/DmGamepad.m
++++ b/dm/ios/Sources/DmGamepad.m
+@@ -32,6 +32,7 @@
+ #include "motion_fusion.h"
+ #include "pad_apple.h"
+ #include "pad_slots.h"
++#include "pad_jc1.h"
+ #include "ctrl_prompt.h"
+ #include "pad_switch2_apple.h"
+ #include "input_map.h"
+@@ -696,8 +697,12 @@ - (void)refresh {   // pressed state → fill, sticks → knob position
+ // gyro; the phone's gyro is player 1's. With DM_PAD_MERGE=1 every controller is player 1, as before (the last one moved wins). With DM_PAD_PRESS_TO_JOIN=1 a controller is
+ // no player until one of its buttons is pressed, then it is the lowest player free (pad_slot_take_lowest), as on the Mac: the players choose their order
+ static pad_slots g_slots;
+-static GCController *g_held[DM_PLAYERS];   // the controller of each slot, kept alive while it holds it (the slot table keys on its pointer)
+-static int g_merge, g_press_to_join;
++static GCController *g_held[DM_PLAYERS];   // the controller of each slot, kept alive while it holds it (the slot table keys on its pointer, or &pair->half[side] when DM_JC_SPLIT=1)
++static int g_held_side[DM_PLAYERS];        // 0 = normal whole controller, 1 = split left Joy-Con half, 2 = split right Joy-Con half
++static int g_merge, g_press_to_join, g_jc_split;
++typedef struct { int side; char name[16]; } jc_split_half;
++typedef struct { __strong GCController *ctrl; jc_split_half half[2]; } jc_split_pair;
++static jc_split_pair g_jc_pairs[DM_PLAYERS];
+ static pad_map g_padmap;   // DM_PAD_MAP affects physical controllers only
+ static int32_t axis(float v) { return (int32_t)(fmaxf(-1.f, fminf(1.f, v)) * 32767); }
+ static const char *pad_name(GCController *c);
+@@ -708,20 +713,85 @@ - (void)refresh {   // pressed state → fill, sticks → knob position
+ static void s2pad_read(s2_pad *d);
+ static int g_merge_s2_rumble;   // DM_PAD_MERGE: player 1's rumble goes to the Switch 2 pads (merge_rumble_to_s2)
+ static void merge_rumble_to_s2(int on);
+-static void pad_report(GCController *c, uint64_t m, float lx, float ly, float rx, float ry) {
+-    int p = g_merge ? 0 : pad_slot_of(&g_slots, (__bridge const void *)c); if (p < 0 && !g_press_to_join) return;
++static BOOL is_combined_joycon(GCController *c) {
++    if (!c || !c.extendedGamepad) return NO;
++    NSString *cat = c.productCategory;
++    return [cat isEqualToString:@"Nintendo Switch Joy-Con (L/R)"] ||
++           [cat isEqualToString:@"Nintendo Switch JoyCon (L/R)"];
++}
++static BOOL split_active(GCController *c) { return !g_merge && g_jc_split && is_combined_joycon(c); }
++static jc_split_pair *find_split_pair(GCController *c, BOOL create) {
++    jc_split_pair *empty = NULL;
++    for (int i = 0; i < DM_PLAYERS; i++) {
++        if (g_jc_pairs[i].ctrl == c) return &g_jc_pairs[i];
++        if (!empty && !g_jc_pairs[i].ctrl) empty = &g_jc_pairs[i];
++    }
++    if (!create || !empty) return NULL;
++    empty->ctrl = c;
++    empty->half[0] = (jc_split_half){ 0, "Joy-Con (L)" };
++    empty->half[1] = (jc_split_half){ 1, "Joy-Con (R)" };
++    return empty;
++}
++static const void *slot_key_for_player(int p) {
++    int s = g_held_side[p];
++    if (s == 1 || s == 2) {
++        jc_split_pair *pair = find_split_pair(g_held[p], NO);
++        if (pair) return &pair->half[s - 1];
++    }
++    return (__bridge const void *)g_held[p];
++}
++static const char *slot_name_for_player(int p) {
++    if (g_held_side[p] == 1) return "Joy-Con (L)";
++    if (g_held_side[p] == 2) return "Joy-Con (R)";
++    return pad_name(g_held[p]);
++}
++static int split_lowest_slot(GCController *c) {
++    for (int i = 0; i < DM_PLAYERS; i++) if (g_held[i] == c) return i;
++    return -1;
++}
++static void split_half_input(GCExtendedGamepad *g, int side, uint64_t *m_out, int32_t *lx_out, int32_t *ly_out) {
++    uint64_t m = 0; int32_t raw[2], side_stick[2];
++    if (side == 0) {
++        if (g.dpad.left.isPressed) m |= DM_BTN_LEFT;
++        if (g.dpad.up.isPressed) m |= DM_BTN_UP;
++        if (g.dpad.right.isPressed) m |= DM_BTN_RIGHT;
++        if (g.dpad.down.isPressed) m |= DM_BTN_DOWN;
++        if (g.leftShoulder.isPressed) m |= DM_BTN_L;
++        if (g.leftTrigger.isPressed) m |= DM_BTN_ZL;
++        if (g.buttonOptions && g.buttonOptions.isPressed) m |= DM_BTN_MINUS;
++        if (g.leftThumbstickButton && g.leftThumbstickButton.isPressed) m |= DM_BTN_LS;
++        raw[0] = axis(g.leftThumbstick.xAxis.value); raw[1] = axis(g.leftThumbstick.yAxis.value);
++    } else {
++        m = dm_pad_face(g);
++        if (g.rightShoulder.isPressed) m |= DM_BTN_R;
++        if (g.rightTrigger.isPressed) m |= DM_BTN_ZR;
++        if (g.buttonMenu.isPressed) m |= DM_BTN_PLUS;
++        if (g.rightThumbstickButton && g.rightThumbstickButton.isPressed) m |= DM_BTN_RS;
++        raw[0] = axis(g.rightThumbstick.xAxis.value); raw[1] = axis(g.rightThumbstick.yAxis.value);
++    }
++    *m_out = jc1_sideways_buttons(m, side);
++    jc1_sideways_stick(raw, side, side_stick);
++    *lx_out = side_stick[0]; *ly_out = side_stick[1];
++}
++static void pad_report_slot(GCController *c, const void *key, const char *name, int side, uint64_t m, int32_t lx, int32_t ly, int32_t rx, int32_t ry) {
++    int p = g_merge ? 0 : pad_slot_of(&g_slots, key); if (p < 0 && !g_press_to_join) return;
+     if (p < 0) {   // DM_PAD_PRESS_TO_JOIN=1: it joins at its first button, a press the game also gets
+         char nb[16];
+         if (!m) return;
+-        if ((p = pad_slot_take_lowest(&g_slots, (__bridge const void *)c, pad_name(c))) < 0) { LOG("controller '%s': a button pressed, but all %d players are taken", pad_name(c), DM_PLAYERS); return; }
+-        g_held[p] = c; pad_lights(c, p); dm_motion_attach(c, p); dm_pad_players(pad_slot_mask(&g_slots));
+-        npad_name(p, nb, sizeof nb); LOG("controller '%s': a button pressed: player %d (npad %s)", pad_name(c), p + 1, nb);
++        if ((p = pad_slot_take_lowest(&g_slots, key, name)) < 0) { LOG("controller '%s': a button pressed, but all %d players are taken", name, DM_PLAYERS); return; }
++        g_held[p] = c; g_held_side[p] = side < 0 ? 0 : side + 1;
++        if (side < 0 || split_lowest_slot(c) == p) { pad_lights(c, p); dm_motion_attach(c, p); }
++        dm_pad_players(pad_slot_mask(&g_slots));
++        npad_name(p, nb, sizeof nb); LOG("controller '%s': a button pressed: player %d (npad %s)", name, p + 1, nb);
+     }
+     if (cp_poll()) return;   // the controller applet's prompt has the controllers (front_ctrl_support)
+     if (g_merge_s2_rumble && m) merge_rumble_to_s2(0);   // DM_PAD_MERGE: a button on this controller takes player 1's rumble back from a Switch 2 pad
+-    dm_haptics_apple_controller(p, c);
++    if (side < 0 || split_lowest_slot(c) == p) dm_haptics_apple_controller(p, c);
+     m = pad_map_apply(&g_padmap, m);
+-    dm_pad_set_player(p, m, axis(lx), axis(ly), axis(rx), axis(ry));
++    dm_pad_set_player(p, m, lx, ly, rx, ry);
++}
++static void pad_report(GCController *c, uint64_t m, float lx, float ly, float rx, float ry) {
++    pad_report_slot(c, (__bridge const void *)c, pad_name(c), -1, m, axis(lx), axis(ly), axis(rx), axis(ry));
+ }
+ // iOS presents a lone Joy-Con sideways through live input, with no extended gamepad (#2971).
+ // Its direction pad is the stick and the face buttons go by position, as in SDL's Apple mapping.
+@@ -758,6 +828,16 @@ static void read_pad(GCController *c) {
+         return;
+     }
+     _Static_assert(DM_BTN_A == 1u << B_A && DM_BTN_B == 1u << B_B && DM_BTN_X == 1u << B_X && DM_BTN_Y == 1u << B_Y, "face button bits");
++    if (split_active(c)) {
++        jc_split_pair *pair = find_split_pair(c, NO);
++        if (!pair) return;
++        for (int side = 0; side < 2; side++) {
++            uint64_t sm = 0; int32_t sx = 0, sy = 0;
++            split_half_input(g, side, &sm, &sx, &sy);
++            pad_report_slot(c, &pair->half[side], pair->half[side].name, side, sm, sx, sy, 0, 0);
++        }
++        return;
++    }
+     uint64_t m = dm_pad_face(g);   // by position, a Nintendo pad by its labels
+     #define K(btn, bit) if (btn.isPressed) m |= 1ull << bit
+     K(g.leftShoulder, B_L); K(g.rightShoulder, B_R); K(g.leftTrigger, B_ZL); K(g.rightTrigger, B_ZR);
+@@ -813,8 +893,10 @@ static void pads_start(void) {
+     if (pm && *pm) { int bad = pad_map_parse(&g_padmap, pm); LOG("front end: controller buttons from DM_PAD_MAP (%s)%s", pm, bad ? ", malformed entries left out" : ""); }
+     const char *e = getenv("DM_PAD_MERGE"); g_merge = e && atoi(e);
+     e = getenv("DM_PAD_PRESS_TO_JOIN"); g_press_to_join = !g_merge && e && atoi(e);
++    e = getenv("DM_JC_SPLIT"); g_jc_split = e && atoi(e) != 0;
+     LOG("front end: %s", g_merge ? "every controller is player 1 (DM_PAD_MERGE)" : "each controller is a player of its own, the touch gamepad plays with player 1");
+     if (g_press_to_join) LOG("front end: a controller becomes a player at its first button press, the lowest player free (DM_PAD_PRESS_TO_JOIN)");
++    if (g_jc_split) LOG("front end: combined Joy-Con (L/R) splits into two sideways players (DM_JC_SPLIT)");
+     if (dm_switch2_start(&g_s2front)) LOG("front end: Switch 2 controllers: hold Sync on one to use it (no bonding on iOS: again after each start)");
+ }
+ static BOOL merge_pads_left(GCController *gone) {
+@@ -841,14 +923,49 @@ static BOOL pads_merged(GCController *gone) {
+ static BOOL pads_slotted(GCController *gone) {
+     NSArray<GCController *> *now = GCController.controllers; char nb[16]; BOOL waiting = NO;
+     for (int p = 0; p < DM_PLAYERS; p++) if (g_held[p] && (g_held[p] == gone || ![now containsObject:g_held[p]])) {
+-        npad_name(p, nb, sizeof nb); LOG("controller '%s' disconnected: player %d (npad %s) is free", pad_name(g_held[p]), p + 1, nb);
+-        pad_unlisten(g_held[p]); pad_lights(g_held[p], -1);
+-        dm_motion_detach(g_held[p], p);   // player 1's: the phone's gyro (if on) takes over from its next sample
++        GCController *c = g_held[p];
++        const void *key = slot_key_for_player(p);
++        npad_name(p, nb, sizeof nb); LOG("controller '%s' disconnected: player %d (npad %s) is free", slot_name_for_player(p), p + 1, nb);
++        pad_unlisten(c); pad_lights(c, -1);
++        dm_motion_detach(c, p);   // player 1's: the phone's gyro (if on) takes over from its next sample
+         dm_haptics_apple_controller(p, nil);
+-        pad_slot_free(&g_slots, (__bridge const void *)g_held[p]); g_held[p] = nil;
++        pad_slot_free(&g_slots, key); g_held[p] = nil; g_held_side[p] = 0;
+         dm_pad_set_player(p, 0, 0, 0, 0, 0);   // nothing stays pressed
+     }
+-    for (GCController *c in now) if (c != gone && pad_usable(c) && pad_slot_of(&g_slots, (__bridge const void *)c) < 0) {
++    for (int i = 0; i < DM_PLAYERS; i++) if (g_jc_pairs[i].ctrl && (g_jc_pairs[i].ctrl == gone || ![now containsObject:g_jc_pairs[i].ctrl])) g_jc_pairs[i].ctrl = nil;
++    for (GCController *c in now) if (c != gone && pad_usable(c)) {
++        if (split_active(c)) {
++            jc_split_pair *pair = find_split_pair(c, YES);
++            if (!pair) continue;
++            BOOL added = NO;
++            for (int side = 0; side < 2; side++) {
++                const void *key = &pair->half[side];
++                const char *hname = pair->half[side].name;
++                if (pad_slot_of(&g_slots, key) >= 0) continue;
++                if (g_press_to_join) {
++                    waiting = YES;
++                    if (pad_listen(c)) {
++                        if (c.playerIndex != GCControllerPlayerIndexUnset) pad_lights(c, -1);
++                        LOG("controller '%s' connected: press a button to play (DM_PAD_PRESS_TO_JOIN)", hname);
++                    }
++                    continue;
++                }
++                int p = pad_slot_take(&g_slots, key, hname);
++                if (p < 0) {
++                    if (side == 0 && c.playerIndex != GCControllerPlayerIndexUnset) pad_lights(c, -1);
++                    LOG("controller '%s' connected: all %d players are taken, not used", hname, DM_PLAYERS);
++                    continue;
++                }
++                g_held[p] = c; g_held_side[p] = side + 1;
++                pad_listen(c);
++                if (split_lowest_slot(c) == p) { pad_lights(c, p); dm_motion_attach(c, p); }
++                npad_name(p, nb, sizeof nb); LOG("controller '%s' connected: player %d (npad %s)%s", hname, p + 1, nb, c.motion.hasRotationRate ? ", with motion (gyro)" : "");
++                added = YES;
++            }
++            if (added) read_pad(c);
++            continue;
++        }
++        if (pad_slot_of(&g_slots, (__bridge const void *)c) >= 0) continue;
+         if (g_press_to_join) {   // a player at its first button (read_pad)
+             waiting = YES;
+             if (pad_listen(c)) {
+@@ -863,7 +980,7 @@ static BOOL pads_slotted(GCController *gone) {
+             LOG("controller '%s' connected: all %d players are taken, not used", pad_name(c), DM_PLAYERS);
+             continue;
+         }
+-        g_held[p] = c; pad_listen(c); pad_lights(c, p);
++        g_held[p] = c; g_held_side[p] = 0; pad_listen(c); pad_lights(c, p);
+         dm_motion_attach(c, p);
+         npad_name(p, nb, sizeof nb); LOG("controller '%s' connected: player %d (npad %s)%s", pad_name(c), p + 1, nb, c.motion.hasRotationRate ? ", with motion (gyro)" : "");
+         read_pad(c);
+@@ -1057,7 +1174,14 @@ static void cp_buttons(int *a, int *b) {
+     *a = *b = 0;
+     for (GCController *c in GCController.controllers) {
+         GCExtendedGamepad *g = c.extendedGamepad;
+-        if (g) { *a |= g.buttonA.isPressed; *b |= g.buttonB.isPressed; }
++        if (g && split_active(c)) {
++            for (int side = 0; side < 2; side++) {
++                uint64_t sm = 0; int32_t sx = 0, sy = 0;
++                split_half_input(g, side, &sm, &sx, &sy);
++                *a |= (sm & DM_BTN_A) != 0; *b |= (sm & DM_BTN_B) != 0;
++            }
++        }
++        else if (g) { *a |= g.buttonA.isPressed; *b |= g.buttonB.isPressed; }
+         else if (pad_usable(c)) {
+             uint64_t m = pad_live_buttons(c.input);
+             *a |= (m & DM_BTN_A) != 0; *b |= (m & DM_BTN_B) != 0;
+@@ -1067,7 +1191,13 @@ static void cp_buttons(int *a, int *b) {
+ }
+ static int cp_waiting(void) {   // connected controllers that are no player yet
+     int n = 0;
+-    if (!g_merge) for (GCController *c in GCController.controllers) if (pad_usable(c) && pad_slot_of(&g_slots, (__bridge const void *)c) < 0) n++;
++    if (!g_merge) for (GCController *c in GCController.controllers) if (pad_usable(c)) {
++        if (split_active(c)) {
++            jc_split_pair *pair = find_split_pair(c, NO);
++            if (!pair) n += 2;
++            else for (int side = 0; side < 2; side++) if (pad_slot_of(&g_slots, &pair->half[side]) < 0) n++;
++        } else if (pad_slot_of(&g_slots, (__bridge const void *)c) < 0) n++;
++    }
+     if (!g_merge) for (s2_pad *d = dm_switch2_pads(); d; d = d->next) if (pad_slot_of(&g_slots, d) < 0) n++;
+     return n;
+ }
+@@ -1211,6 +1341,28 @@ static void s2pad_detach(s2_pad *d) {   // d is already off the transport's list
+ void dm_gamepad_arrange(UIView *view, DmLayout layout) { [(DmGamepad *)view arrange:layout]; }
+ void dm_gamepad_opmode_changed(void) { [g_view opmodeChanged]; }
+ void dm_gamepad_touch_feedback(bool on) { [g_view setTouchFeedback:on]; }
++void dm_gamepad_jc_split_changed(bool on) {
++    int next = on ? 1 : 0;
++    void (^apply)(void) = ^{
++        if (g_jc_split == next) return;
++        g_jc_split = next;
++        LOG("front end: combined Joy-Con (L/R) %s (DM_JC_SPLIT=%d)", g_jc_split ? "splits into two sideways players" : "plays as one controller", g_jc_split);
++        if (g_merge) return;
++        for (int p = 0; p < DM_PLAYERS; p++) if (g_held[p] && is_combined_joycon(g_held[p])) {
++            GCController *c = g_held[p];
++            const void *key = slot_key_for_player(p);
++            pad_lights(c, -1); dm_motion_detach(c, p); dm_haptics_apple_controller(p, nil);
++            pad_slot_drop(&g_slots, key);
++            g_held[p] = nil; g_held_side[p] = 0;
++            dm_pad_set_player(p, 0, 0, 0, 0, 0);
++        }
++        for (int i = 0; i < DM_PLAYERS; i++) g_jc_pairs[i].ctrl = nil;
++        if (g_view) [g_view padsChanged:nil];
++        else { pads_slotted(nil); }
++    };
++    if ([NSThread isMainThread]) apply();
++    else dispatch_async(dispatch_get_main_queue(), apply);
++}
+ int dm_pad_layout(void) { return g_view ? [g_view padLayout] : 0; }
+ bool dm_pad_layout_offered(int layout) { return layout == 0 || layout == 1 || (layout == 2 && dm_opmode() == 0); }
+ void dm_pad_layout_set(int layout) { [g_view setPadLayout:layout]; }
+@@ -1264,7 +1416,8 @@ void dm_gamepad_teardown(void) {
+     }
+     for (int p = 0; p < DM_PLAYERS; p++) {
+         dm_haptics_apple_controller(p, nil);
+-        g_held[p] = nil;
++        g_held[p] = nil; g_held_side[p] = 0;
++        g_jc_pairs[p].ctrl = nil;
+     }
+     pthread_mutex_lock(&g_mu);
+     g_touch_btn = 0; g_shake_btn = 0;
+@@ -1274,7 +1427,7 @@ void dm_gamepad_teardown(void) {
+     g_motion_body = NO;
+     g_hintShown = NO;
+     memset(&g_slots, 0, sizeof g_slots);
+-    g_merge = 0; g_press_to_join = 0;
++    g_merge = 0; g_press_to_join = 0; g_jc_split = 0;
+     memset(&g_padmap, 0, sizeof g_padmap);
+     g_merge_s2_rumble = 0;
+     g_s2_off = 0;
+diff --git a/dm/ios/Sources/GameMenu.swift b/dm/ios/Sources/GameMenu.swift
+index 30230f3..7b3cd8a 100644
+--- a/dm/ios/Sources/GameMenu.swift
++++ b/dm/ios/Sources/GameMenu.swift
+@@ -36,7 +36,7 @@ enum GameMenuText: Int, CaseIterable {
+     }
+ }
+ 
+-private let shellMenuAllowlist: Set<String> = ["DM_OPMODE", "DM_PICTURE_FIT", "DM_ROTATION", "DM_SHOW_FPS", "DM_AUDIO_MIX", "DM_METAL_HUD"]
++private let shellMenuAllowlist: Set<String> = ["DM_OPMODE", "DM_PICTURE_FIT", "DM_ROTATION", "DM_SHOW_FPS", "DM_AUDIO_MIX", "DM_METAL_HUD", "DM_JC_SPLIT"]
+ 
+ private struct ShellMenuPayload: Decodable {
+     let suiteName: String
+@@ -73,7 +73,7 @@ public func dmGameMenu() -> UnsafeMutableRawPointer {
+     return Unmanaged.passRetained(menu).toOpaque()
+ }
+ 
+-private func gameMenuItems() -> [UIMenuElement] {
++func gameMenuItems() -> [UIMenuElement] {
+     let names = ["2D", "3D", GameMenuText.tap.text]
+     let layouts = (0..<3).filter { dm_pad_layout_offered(Int32($0)) }.map { l in
+         UIAction(title: names[l], state: dm_pad_layout() == l ? .on : .off) { _ in dm_pad_layout_set(Int32(l)) }
+diff --git a/dm/ios/Sources/front_ios.m b/dm/ios/Sources/front_ios.m
+index 32d2588..3aeedae 100644
+--- a/dm/ios/Sources/front_ios.m
++++ b/dm/ios/Sources/front_ios.m
+@@ -463,6 +463,15 @@ bool dm_setting_live(const char *env, const char *value) {
+         }
+         return true;
+     }
++    if (!strcmp(env, "DM_JC_SPLIT")) {
++        if (value) {
++            BOOL on = atoi(value) != 0;
++            setenv("DM_JC_SPLIT", on ? "1" : "0", 1);
++            dm_gamepad_jc_split_changed(on);
++            LOG("front end: Joy-Con (L/R) split %s (in-game menu)", on ? "on" : "off");
++        }
++        return true;
++    }
+     return false;
+ }
+ @implementation DmTVSceneDelegate
+diff --git a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
+index 24c5a3b..cc0c7bb 100644
+--- a/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
++++ b/dm/ios/tests/duo/Sources/DuoRuntimeStubs.m
+@@ -11,6 +11,10 @@
+ 
+ static pthread_mutex_t g_input_lock = PTHREAD_MUTEX_INITIALIZER;
+ static DuoHarnessState g_state;
++static int g_portrait_narrow;
++
++void dm_screen_set_portrait_narrow(int narrow) { g_portrait_narrow = narrow != 0; }
++int duo_harness_portrait_narrow(void) { return g_portrait_narrow; }
+ 
+ DuoHarnessInput duo_harness_input(void) {
+     pthread_mutex_lock(&g_input_lock);
+@@ -32,6 +36,7 @@ void duo_harness_clear(void) {
+     pthread_mutex_lock(&g_input_lock);
+     memset(&g_state, 0, sizeof(g_state));
+     pthread_mutex_unlock(&g_input_lock);
++    g_portrait_narrow = 0;
+     duo_harness_cheats_clear();
+ }
+ 
+diff --git a/dm/ios/tests/duo/Tests/DuoGameMenuTests.swift b/dm/ios/tests/duo/Tests/DuoGameMenuTests.swift
+index 7dab1c6..62cc035 100644
+--- a/dm/ios/tests/duo/Tests/DuoGameMenuTests.swift
++++ b/dm/ios/tests/duo/Tests/DuoGameMenuTests.swift
+@@ -251,6 +251,33 @@ final class DuoGameMenuTests: XCTestCase {
+         XCTAssertEqual(duo_harness_scan_reset_count(), resetsBefore + 1)
+     }
+ 
++    func testShellMenuIncludesLiveJoyConSplitSetting() {
++        let suiteName = "com.nx2apple.tests.jcsplit.\(UUID().uuidString)"
++        let defaults = UserDefaults(suiteName: suiteName)!
++        defer { defaults.removePersistentDomain(forName: suiteName) }
++        let json = """
++        {"suiteName":"\(suiteName)","items":[{"env":"DM_JC_SPLIT","kind":"toggle","label":"Split paired Joy-Con (L/R)","effectiveDefault":"0","on":"1","off":"0"}]}
++        """
++        setenv("DM_SHELL_MENU", json, 1)
++        defer { unsetenv("DM_SHELL_MENU") }
++        let menu = Unmanaged<UIMenu>.fromOpaque(dmGameMenu()).takeRetainedValue()
++        XCTAssertTrue(dm_setting_live("DM_JC_SPLIT", nil))
++        let actions = collectActions(in: gameMenuItems())
++        XCTAssertTrue(actions.contains { $0.title == "Split paired Joy-Con (L/R)" })
++    }
++
++    private func collectActions(in elements: [UIMenuElement]) -> [UIAction] {
++        var result: [UIAction] = []
++        for element in elements {
++            if let action = element as? UIAction {
++                result.append(action)
++            } else if let submenu = element as? UIMenu {
++                result.append(contentsOf: collectActions(in: submenu.children))
++            }
++        }
++        return result
++    }
++
+     private func makeStub(name: String, section: String, why: String, kind: Int32, flags: Int32, on: Int32, baked: Int32) -> DuoHarnessCheatStub {
+         var stub = DuoHarnessCheatStub()
+         copyCString(name, into: &stub.name)
+diff --git a/dm/ios/tests/duo/Tests/DuoHarnessTests.m b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
+index a6ed72f..b932f3e 100644
+--- a/dm/ios/tests/duo/Tests/DuoHarnessTests.m
++++ b/dm/ios/tests/duo/Tests/DuoHarnessTests.m
+@@ -210,6 +210,19 @@ - (BOOL)duo_harness_reduceMotionEnabled {
+ }
+ @end
+ 
++void dm_gamepad_teardown(void);
++
++static const void *kDuoHarnessProductCategoryKey = &kDuoHarnessProductCategoryKey;
++static BOOL gDuoHarnessCategorySwizzleInstalled;
++
++@implementation GCController (DuoHarnessCategoryOverride)
++- (NSString *)duo_harness_productCategory {
++    NSString *override = objc_getAssociatedObject(self, kDuoHarnessProductCategoryKey);
++    if (override) return override;
++    return [self duo_harness_productCategory];
++}
++@end
++
+ @interface DuoHarnessTests : XCTestCase
+ @property (nonatomic, strong) id savedLayout;
+ @property (nonatomic) BOOL controllerListOverridden;
+@@ -2036,4 +2049,212 @@ - (void)testPortraitFullScreenAspectExtendsPicturePastDynamicIslandAndLatchesSta
+     }
+ }
+ 
++- (void)ensureProductCategoryOverrideInstalled {
++    @synchronized (GCController.class) {
++        if (gDuoHarnessCategorySwizzleInstalled) return;
++        Method original = class_getInstanceMethod(GCController.class, @selector(productCategory));
++        Method replacement = class_getInstanceMethod(GCController.class, @selector(duo_harness_productCategory));
++        if (original && replacement) method_exchangeImplementations(original, replacement);
++        gDuoHarnessCategorySwizzleInstalled = YES;
++    }
++}
++
++- (GCController *)combinedJoyConController {
++    [self ensureProductCategoryOverrideInstalled];
++    GCController *controller = [GCController controllerWithExtendedGamepad];
++    objc_setAssociatedObject(controller, kDuoHarnessProductCategoryKey, @"Nintendo Switch Joy-Con (L/R)", OBJC_ASSOCIATION_COPY_NONATOMIC);
++    return controller;
++}
++
++- (void)deliverDirectionPad:(GCControllerDirectionPad *)dpad forController:(GCController *)controller x:(float)x y:(float)y {
++    [dpad setValueForXAxis:x yAxis:y];
++    GCExtendedGamepad *profile = controller.extendedGamepad;
++    if (profile.valueChangedHandler) profile.valueChangedHandler(profile, dpad);
++}
++
++// Default (DM_JC_SPLIT=0): combined Joy-Con (L/R) stays a single full controller with upright mapping (zero regression).
++- (void)testZCombinedJoyConDefaultKeepsSingleMergedPlayerWithoutRegression {
++    UIViewController *root = [self harnessRootViewController];
++    XCTAssertNotNil(root);
++    char *savedSplit = getenv("DM_JC_SPLIT") ? strdup(getenv("DM_JC_SPLIT")) : NULL;
++    unsetenv("DM_JC_SPLIT");
++    dm_setting_live("DM_JC_SPLIT", "0");
++
++    GCController *jc = [self combinedJoyConController];
++    @try {
++        [self setHarnessControllers:@[jc] notification:GCControllerDidConnectNotification];
++        DuoHarnessState state = duo_harness_state();
++        XCTAssertEqual(state.connected_players, 0x1u, @"Default keeps combined Joy-Con (L/R) as one player");
++
++        [self deliverSnapshotChangeFor:jc button:jc.extendedGamepad.buttonA value:1];
++        XCTAssertEqual(duo_harness_state().players[0].buttons, DM_BTN_A);
++        [self deliverSnapshotChangeFor:jc button:jc.extendedGamepad.buttonA value:0];
++
++        [self deliverDirectionPad:jc.extendedGamepad.dpad forController:jc x:0.0f y:-1.0f];
++        XCTAssertEqual(duo_harness_state().players[0].buttons, DM_BTN_DOWN);
++        [self deliverDirectionPad:jc.extendedGamepad.dpad forController:jc x:0.0f y:0.0f];
++
++        [self deliverDirectionPad:jc.extendedGamepad.leftThumbstick forController:jc x:0.0f y:1.0f];
++        XCTAssertEqual(duo_harness_state().players[0].ly, 32767);
++        [self deliverDirectionPad:jc.extendedGamepad.leftThumbstick forController:jc x:0.0f y:0.0f];
++        [self deliverDirectionPad:jc.extendedGamepad.rightThumbstick forController:jc x:1.0f y:0.0f];
++        state = duo_harness_state();
++        XCTAssertEqual(state.players[0].rx, 32767);
++        [self deliverDirectionPad:jc.extendedGamepad.rightThumbstick forController:jc x:0.0f y:0.0f];
++    } @finally {
++        [self setHarnessControllers:@[] notification:GCControllerDidDisconnectNotification];
++        if (savedSplit) { setenv("DM_JC_SPLIT", savedSplit, 1); free(savedSplit); } else unsetenv("DM_JC_SPLIT");
++    }
++}
++
++// DM_JC_SPLIT=1: splits combined Joy-Con (L/R) into two independent sideways players, enabling 3+ player co-op.
++- (void)testZCombinedJoyConSplitModeAssignsTwoIndependentSidewaysPlayers {
++    UIViewController *root = [self harnessRootViewController];
++    XCTAssertNotNil(root);
++    char *savedSplit = getenv("DM_JC_SPLIT") ? strdup(getenv("DM_JC_SPLIT")) : NULL;
++    UIView *savedPad = [root valueForKey:@"pad"];
++    CGRect bounds = root.view.bounds;
++
++    setenv("DM_JC_SPLIT", "1", 1);
++    dm_gamepad_teardown();
++    UIView *tempPad = dm_gamepad_view(bounds);
++    dm_gamepad_arrange(tempPad, dm_layout(bounds, UIEdgeInsetsZero, NO, CGRectNull, DM_PICTURE_16_9));
++
++    GCController *pro = [GCController controllerWithExtendedGamepad];
++    GCController *jc1 = [self combinedJoyConController];
++    GCController *jc2 = [self combinedJoyConController];
++    @try {
++        // 1) Pro + combined Joy-Con (L/R) -> 3 players simultaneously (0b111)
++        [self setHarnessControllers:@[pro, jc1] notification:GCControllerDidConnectNotification];
++        DuoHarnessState state = duo_harness_state();
++        XCTAssertEqual(state.connected_players, 0x7u, @"Pro (P1) + split Joy-Con (L/R) (P2+P3) must make 3 players");
++
++        // Left half of jc1 (P2): upright D-pad rotates 90 CCW -> sideways A/B/X/Y, L/ZL, stick (-y, x)
++        [self deliverDirectionPad:jc1.extendedGamepad.dpad forController:jc1 x:0.0f y:-1.0f];
++        XCTAssertEqual(duo_harness_state().players[1].buttons, DM_BTN_A);
++        XCTAssertEqual(duo_harness_state().players[2].buttons, 0u);
++        [self deliverDirectionPad:jc1.extendedGamepad.dpad forController:jc1 x:-1.0f y:0.0f];
++        XCTAssertEqual(duo_harness_state().players[1].buttons, DM_BTN_B);
++        [self deliverDirectionPad:jc1.extendedGamepad.dpad forController:jc1 x:0.0f y:0.0f];
++        [self deliverSnapshotChangeFor:jc1 button:jc1.extendedGamepad.leftShoulder value:1];
++        XCTAssertEqual(duo_harness_state().players[1].buttons, DM_BTN_L);
++        [self deliverSnapshotChangeFor:jc1 button:jc1.extendedGamepad.leftShoulder value:0];
++        [self deliverDirectionPad:jc1.extendedGamepad.leftThumbstick forController:jc1 x:0.0f y:1.0f];
++        state = duo_harness_state();
++        XCTAssertEqual(state.players[1].lx, -32767);
++        XCTAssertEqual(state.players[1].ly, 0);
++        [self deliverDirectionPad:jc1.extendedGamepad.leftThumbstick forController:jc1 x:0.0f y:0.0f];
++
++        // Right half of jc1 (P3): upright X/A/Y/B rotates 90 CW -> sideways A/B/X/Y, R/ZR, stick (y, -x)
++        [self deliverSnapshotChangeFor:jc1 button:jc1.extendedGamepad.buttonX value:1];
++        XCTAssertEqual(duo_harness_state().players[2].buttons, DM_BTN_A);
++        XCTAssertEqual(duo_harness_state().players[1].buttons, 0u);
++        [self deliverSnapshotChangeFor:jc1 button:jc1.extendedGamepad.buttonX value:0];
++        [self deliverSnapshotChangeFor:jc1 button:jc1.extendedGamepad.buttonA value:1];
++        XCTAssertEqual(duo_harness_state().players[2].buttons, DM_BTN_B);
++        [self deliverSnapshotChangeFor:jc1 button:jc1.extendedGamepad.buttonA value:0];
++        [self deliverSnapshotChangeFor:jc1 button:jc1.extendedGamepad.rightTrigger value:1];
++        XCTAssertEqual(duo_harness_state().players[2].buttons, DM_BTN_ZR);
++        [self deliverSnapshotChangeFor:jc1 button:jc1.extendedGamepad.rightTrigger value:0];
++        [self deliverDirectionPad:jc1.extendedGamepad.rightThumbstick forController:jc1 x:0.0f y:1.0f];
++        state = duo_harness_state();
++        XCTAssertEqual(state.players[2].lx, 32767);
++        XCTAssertEqual(state.players[2].ly, 0);
++        [self deliverDirectionPad:jc1.extendedGamepad.rightThumbstick forController:jc1 x:0.0f y:0.0f];
++
++        // 2) Live toggle OFF clears split players cleanly and keeps Pro in P1 + jc1 merged in P2
++        [self deliverSnapshotChangeFor:jc1 button:jc1.extendedGamepad.buttonX value:1];
++        XCTAssertEqual(duo_harness_state().players[2].buttons, DM_BTN_A);
++        XCTAssertTrue(dm_setting_live("DM_JC_SPLIT", "0"));
++        state = duo_harness_state();
++        XCTAssertEqual(state.connected_players, 0x3u, @"Turning split off merges jc1 back to P2 and clears P3");
++        XCTAssertEqual(state.players[2].buttons, 0u, @"Cleared split player P3 has zero lingering buttons");
++        XCTAssertEqual(state.players[1].buttons, DM_BTN_X, @"Merged P2 restores upright X button immediately");
++        [self deliverSnapshotChangeFor:jc1 button:jc1.extendedGamepad.buttonX value:0];
++
++        // 3) Live toggle ON + 2 x (L/R) -> 4 simultaneous players (0b1111)
++        XCTAssertTrue(dm_setting_live("DM_JC_SPLIT", "1"));
++        [self setHarnessControllers:@[] notification:GCControllerDidDisconnectNotification];
++        [self setHarnessControllers:@[jc1, jc2] notification:GCControllerDidConnectNotification];
++        state = duo_harness_state();
++        XCTAssertEqual(state.connected_players, 0xfu, @"Two split Joy-Con (L/R) pairs provide 4 players");
++
++        // Disconnecting jc1 frees its 2 slots cleanly while keeping both jc2 halves active
++        uint32_t beforeDrop = state.connected_players;
++        [self setHarnessControllers:@[jc2] notification:GCControllerDidDisconnectNotification];
++        state = duo_harness_state();
++        XCTAssertEqual(__builtin_popcount(state.connected_players), 2, @"Exactly two split players remain after jc1 disconnects");
++        XCTAssertEqual(state.connected_players & ~beforeDrop, 0u);
++        [self deliverDirectionPad:jc2.extendedGamepad.dpad forController:jc2 x:0.0f y:-1.0f];
++        [self deliverSnapshotChangeFor:jc2 button:jc2.extendedGamepad.buttonX value:1];
++        state = duo_harness_state();
++        int activeA = 0;
++        for (int i = 0; i < DM_PLAYERS; i++) {
++            if (state.connected_players & (1u << i)) {
++                XCTAssertEqual(state.players[i].buttons, DM_BTN_A, @"Remaining split player %d receives sideways A", i + 1);
++                activeA++;
++            } else {
++                XCTAssertEqual(state.players[i].buttons, 0u, @"Disconnected slot %d stays zeroed", i + 1);
++            }
++        }
++        XCTAssertEqual(activeA, 2);
++        [self deliverDirectionPad:jc2.extendedGamepad.dpad forController:jc2 x:0.0f y:0.0f];
++        [self deliverSnapshotChangeFor:jc2 button:jc2.extendedGamepad.buttonX value:0];
++    } @finally {
++        dm_setting_live("DM_JC_SPLIT", "0");
++        [self setHarnessControllers:@[] notification:GCControllerDidDisconnectNotification];
++        dm_gamepad_teardown();
++        if (savedSplit) { setenv("DM_JC_SPLIT", savedSplit, 1); free(savedSplit); } else unsetenv("DM_JC_SPLIT");
++        UIView *restoredPad = dm_gamepad_view(bounds);
++        [root.view addSubview:restoredPad];
++        [root setValue:restoredPad forKey:@"pad"];
++        [savedPad removeFromSuperview];
++        dm_gamepad_arrange(restoredPad, dm_layout(bounds, UIEdgeInsetsZero, NO, CGRectNull, DM_PICTURE_16_9));
++    }
++}
++
++// DM_PAD_PRESS_TO_JOIN=1 + DM_JC_SPLIT=1 lets whichever Joy-Con half presses first take P1.
++- (void)testZCombinedJoyConSplitWithPressToJoinLetsFirstPressedHalfTakePlayerOne {
++    UIViewController *root = [self harnessRootViewController];
++    XCTAssertNotNil(root);
++    char *savedJoin = getenv("DM_PAD_PRESS_TO_JOIN") ? strdup(getenv("DM_PAD_PRESS_TO_JOIN")) : NULL;
++    char *savedSplit = getenv("DM_JC_SPLIT") ? strdup(getenv("DM_JC_SPLIT")) : NULL;
++    UIView *savedPad = [root valueForKey:@"pad"];
++    CGRect bounds = root.view.bounds;
++
++    setenv("DM_PAD_PRESS_TO_JOIN", "1", 1);
++    setenv("DM_JC_SPLIT", "1", 1);
++    dm_gamepad_teardown();
++    UIView *tempPad = dm_gamepad_view(bounds);
++    dm_gamepad_arrange(tempPad, dm_layout(bounds, UIEdgeInsetsZero, NO, CGRectNull, DM_PICTURE_16_9));
++
++    GCController *jc = [self combinedJoyConController];
++    @try {
++        [self setHarnessControllers:@[jc] notification:GCControllerDidConnectNotification];
++        XCTAssertEqual(duo_harness_state().connected_players, 0u, @"Press-to-join holds both split halves unjoined initially");
++
++        // Right half presses first -> becomes Player 1 with sideways A
++        [self deliverSnapshotChangeFor:jc button:jc.extendedGamepad.buttonX value:1];
++        XCTAssertEqual(duo_harness_state().connected_players, 0x1u, @"Right half joins as P1 on first press");
++        XCTAssertEqual(duo_harness_state().players[0].buttons, DM_BTN_A);
++        [self deliverSnapshotChangeFor:jc button:jc.extendedGamepad.buttonX value:0];
++
++        // Left half presses next -> becomes Player 2 with sideways A
++        [self deliverDirectionPad:jc.extendedGamepad.dpad forController:jc x:0.0f y:-1.0f];
++        XCTAssertEqual(duo_harness_state().connected_players, 0x3u, @"Left half joins as P2 on first press");
++        XCTAssertEqual(duo_harness_state().players[1].buttons, DM_BTN_A);
++        [self deliverDirectionPad:jc.extendedGamepad.dpad forController:jc x:0.0f y:0.0f];
++    } @finally {
++        [self setHarnessControllers:@[] notification:GCControllerDidDisconnectNotification];
++        dm_gamepad_teardown();
++        if (savedJoin) { setenv("DM_PAD_PRESS_TO_JOIN", savedJoin, 1); free(savedJoin); } else unsetenv("DM_PAD_PRESS_TO_JOIN");
++        if (savedSplit) { setenv("DM_JC_SPLIT", savedSplit, 1); free(savedSplit); } else unsetenv("DM_JC_SPLIT");
++        UIView *restoredPad = dm_gamepad_view(bounds);
++        [root.view addSubview:restoredPad];
++        [root setValue:restoredPad forKey:@"pad"];
++        [savedPad removeFromSuperview];
++        dm_gamepad_arrange(restoredPad, dm_layout(bounds, UIEdgeInsetsZero, NO, CGRectNull, DM_PICTURE_16_9));
++    }
++}
++
+ @end
+diff --git a/dm/tools/tests/test_launcher_settings.py b/dm/tools/tests/test_launcher_settings.py
+index e456271..56daee0 100644
+--- a/dm/tools/tests/test_launcher_settings.py
++++ b/dm/tools/tests/test_launcher_settings.py
+@@ -120,7 +120,7 @@ class LauncherSettingsTests(unittest.TestCase):
+     def test_iphone_switches_only_on_the_iphone(self):   # the frame-rate counter and touch feedback are the iOS front end's (front_ios.m, DmGamepad.m)
+         ios, mac = build(BOTW, 'nvn'), build(BOTW, 'nvn', 'mac')
+         self.assertEqual(build(BOTW, 'nvn', 'ios').keys(), ios.keys())   # ios when unset
+-        self.assertEqual(set(ios) - set(mac), {'DM_SHOW_FPS', 'DM_TOUCH_HAPTICS', 'DM_ROTATION', 'DM_TOUCH_SIZE', 'DM_TOUCH_STICK', 'DM_AUDIO_MIX'})
++        self.assertEqual(set(ios) - set(mac), {'DM_SHOW_FPS', 'DM_TOUCH_HAPTICS', 'DM_ROTATION', 'DM_TOUCH_SIZE', 'DM_TOUCH_STICK', 'DM_AUDIO_MIX', 'DM_JC_SPLIT'})
+         self.assertIn('DM_RUMBLE', mac); self.assertIn('DM_METAL_HUD', mac)
+         self.assertEqual(set(mac) - set(ios), {'DM_FULLSCREEN', 'DM_NVN_ANISO'})   # Mac-only Display mode and NVN texture filtering
+         self.assertNotIn('DM_NVN_ANISO', build('0100535012974000', 'vulkan', 'mac'))

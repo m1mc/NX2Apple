@@ -1,5 +1,12 @@
 {
-  "_language": {"locales": ["zh", "chinese"], "name": "中文", "order": 0},
+  "_language": {
+    "locales": [
+      "zh",
+      "chinese"
+    ],
+    "name": "中文",
+    "order": 0
+  },
   "activity.averageSession": "平均 %@",
   "activity.button": "游玩记录",
   "activity.dayCount": "%lld 天",
@@ -2061,6 +2068,8 @@
   "launch.set.DM_NVN_TEX_MIP_SKIP.note": "跳过大型静态贴图的顶层细节以节省显存并降温。下次启动游戏生效。",
   "launch.set.DM_OPMODE": "主机模式",
   "launch.set.DM_PAD_PRESS_TO_JOIN": "按任意键加入",
+  "launch.set.DM_JC_SPLIT": "拆分已配对 Joy-Con (L/R)",
+  "launch.set.DM_JC_SPLIT.note": "将已配对的一对红蓝 Joy-Con 拆分为两个独立横握单手柄供双人游玩。关闭时合二为一作为完整手柄。",
   "launch.set.DM_PICTURE_FIT": "画面",
   "launch.set.DM_PICTURE_FIT.note": "填充会裁切游戏的 16:9 画面以铺满屏幕。边缘附近的血条、字幕或地图可能被裁掉。不裁切的全屏画面需要为每个游戏单独打补丁。",
   "launch.set.DM_PRESENT_INTERVAL": "帧率",

@@ -1,5 +1,12 @@
 {
-  "_language": {"locales": ["es", "spanish", "español"], "name": "Español"},
+  "_language": {
+    "locales": [
+      "es",
+      "spanish",
+      "español"
+    ],
+    "name": "Español"
+  },
   "activity.averageSession": "Media %@",
   "activity.button": "Registro de actividad",
   "activity.dayCount": "%lld días",
@@ -2061,6 +2068,8 @@
   "launch.set.DM_NVN_TEX_MIP_SKIP.note": "Omite los niveles mip superiores de texturas estáticas grandes para ahorrar memoria GPU y reducir el calor. Se aplica en el próximo inicio.",
   "launch.set.DM_OPMODE": "Modo de consola",
   "launch.set.DM_PAD_PRESS_TO_JOIN": "Pulsa un botón para unirte",
+  "launch.set.DM_JC_SPLIT": "Dividir Joy-Con (L/R) emparejados",
+  "launch.set.DM_JC_SPLIT.note": "Usa un par de Joy-Con (L/R) emparejados como dos mandos horizontales para dos jugadores. Desactivado los usa como un solo mando.",
   "launch.set.DM_PICTURE_FIT": "Imagen",
   "launch.set.DM_PICTURE_FIT.note": "Rellenar recorta la imagen 16:9 del juego para cubrir la pantalla. Se pueden cortar barras de vida, subtítulos o mapas cerca de los bordes. Una imagen a pantalla completa sin recorte necesita un parche para cada juego.",
   "launch.set.DM_PRESENT_INTERVAL": "Tasa de fotogramas",

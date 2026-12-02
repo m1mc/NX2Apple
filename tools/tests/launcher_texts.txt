@@ -66,6 +66,7 @@ Performance HUD
 Picture
 Picture shape
 Pipeline prebuild
+Play a paired left + right Joy-Con as two sideways controllers for two players. Off uses them as one full controller.
 Plays Joy-Con 2 and Pro Controller 2 over Bluetooth: hold Sync on one during the game to pair it (on iPhone and iPad, after each start). The system asks once for Bluetooth access.
 Plays game audio alongside other apps instead of stopping them.
 Polish
@@ -89,6 +90,7 @@ Skips top mip levels of large static textures to save GPU memory and reduce heat
 Small
 Smooth
 Spanish
+Split paired Joy-Con (L/R)
 Standard
 Switch 2 controllers
 Taller shapes render more pixels and can increase GPU time and heat. Portrait full screen extends the portrait picture to the top of the screen past the Dynamic Island.
