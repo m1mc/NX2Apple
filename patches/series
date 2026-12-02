@@ -45,3 +45,4 @@
 0084-feat-engine-fix-metal-mesh-shader-emulation-blen.patch
 0085-feat-host-gfx-games-enforce-nx2apple-cloud-save.patch
 0086-fix-docs-classify-dm-oe-lang-region-in-docs-patc.patch
+0087-fix-gfx-remove-duplicate-gl-helpers-and-hoist-ne.patch
