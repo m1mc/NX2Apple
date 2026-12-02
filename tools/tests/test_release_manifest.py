@@ -45,8 +45,10 @@ class Manifest(unittest.TestCase):
         self.engine = self.zip('NX2Apple-engine.zip', {'.engine-id': EID + '\n', '.upstream-ref': PIN + '\n', 'dm/a.c': 'x'})
         self.app = self.tmp / 'NX2Apple-macOS-arm64.zip'; self.app.write_bytes(b'app bytes')
         self.env = dict(os.environ, **{R.KEY_ENV: self.secret})
+        self.env.pop('GITHUB_REPOSITORY', None)
         self.old_env = dict(os.environ)
         os.environ[R.KEY_ENV] = self.secret
+        os.environ.pop('GITHUB_REPOSITORY', None)   # a fork's CI sets it; the sources must come from the default --repo
         self.addCleanup(self.restore)
 
     def restore(self):
@@ -323,7 +325,7 @@ class Unsigned(unittest.TestCase):
         with zipfile.ZipFile(self.engine, 'w') as z:
             z.writestr('.engine-id', EID + '\n'); z.writestr('.upstream-ref', PIN + '\n'); z.writestr('dm/a.c', 'x')
         self.old_env = dict(os.environ)
-        os.environ.pop(R.KEY_ENV, None); os.environ.pop('GITHUB_ACTIONS', None)
+        os.environ.pop(R.KEY_ENV, None); os.environ.pop('GITHUB_ACTIONS', None); os.environ.pop('GITHUB_REPOSITORY', None)
         self.addCleanup(self.restore)
 
     def restore(self):
@@ -392,7 +394,7 @@ class ReleaseCandidate(unittest.TestCase):
         self.engine = self.zip('NX2Apple-engine.zip', EID)
         self.app = self.tmp / 'NX2Apple-macOS-arm64.zip'; self.app.write_bytes(b'app bytes')
         self.old_env = dict(os.environ)
-        os.environ.pop(R.KEY_ENV, None); os.environ.pop('GITHUB_ACTIONS', None)
+        os.environ.pop(R.KEY_ENV, None); os.environ.pop('GITHUB_ACTIONS', None); os.environ.pop('GITHUB_REPOSITORY', None)
         self.addCleanup(self.restore)
 
     def restore(self):
