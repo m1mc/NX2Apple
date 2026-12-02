@@ -59,10 +59,16 @@ jobs:
         with:
           token: ${{ secrets.SYNC_TOKEN || secrets.GITHUB_TOKEN }}
 
-      - name: Upstream main
+      # This fork follows LNPANDY/NX2Apple's stable releases, not seedds/nxnative main: the pin moves only when a new release tag
+      # (pre-releases such as vX.Y.Z-rcN excluded) pins another upstream commit, and then to that commit.
+      - name: Upstream commit of the latest LNPANDY/NX2Apple release
         run: |
-          NEW=$(git ls-remote https://github.com/seedds/nxnative.git refs/heads/main | cut -f1)
-          [[ "$NEW" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::cannot read seedds/nxnative main"; exit 1; }
+          TAG=$(gh api repos/LNPANDY/NX2Apple/releases/latest --jq .tag_name)
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::cannot read the latest LNPANDY/NX2Apple release ($TAG)"; exit 1; }
+          NEW=$(gh api "repos/LNPANDY/NX2Apple/contents/.upstream-ref?ref=$TAG" --jq .content | base64 --decode | tr -d '[:space:]')
+          [[ "$NEW" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::cannot read .upstream-ref of LNPANDY/NX2Apple $TAG"; exit 1; }
+          echo "Latest release $TAG pins seedds/nxnative $NEW"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
           echo "NEW=$NEW" >> "$GITHUB_ENV"
           echo "OLD=$(cat .upstream-ref)" >> "$GITHUB_ENV"
 
@@ -108,7 +114,7 @@ jobs:
           git push -u origin "sync/upstream-$SHORT"
           echo "branch=sync/upstream-$SHORT" >> "$GITHUB_OUTPUT"
           {
-            echo "The patch queue re-applied on upstream \`${NEW:0:12}\` (was \`${OLD:0:12}\`): every patch applied, and \`tools/engine.py check\`, the tests and a macOS host build passed. Merging brings seedds/nxnative to \`$NEW\`."
+            echo "LNPANDY/NX2Apple $TAG pins upstream \`${NEW:0:12}\`. The patch queue re-applied on it (was \`${OLD:0:12}\`): every patch applied, and \`tools/engine.py check\`, the tests and a macOS host build passed. Merging brings seedds/nxnative to \`$NEW\`."
             echo
             echo "Upstream: https://github.com/seedds/nxnative/compare/${OLD:0:12}...${NEW:0:12}"
             echo
@@ -122,17 +128,17 @@ jobs:
             echo
             sed -n '/^## Candidate commits/,$p' bump.log | head -c 50000 || true   # head may close the pipe (pipefail)
           } > body.md
-          gh pr create -R "${{ github.repository }}" --base main --head "sync/upstream-$SHORT" \
-            --title "Sync upstream $SHORT" --body-file body.md || echo "PR creation failed; the branch is pushed"
+          gh pr create -R "${{ github.repository }}" --base "${{ github.event.repository.default_branch }}" --head "sync/upstream-$SHORT" \
+            --title "Sync upstream $SHORT ($TAG)" --body-file body.md || echo "PR creation failed; the branch is pushed"
 
 
       - name: Open an issue when a patch conflicts
         if: steps.bump.outputs.changed == 'conflict' || failure()
         run: |
           tail -60 bump.log > tail.log 2>/dev/null || echo "see the workflow log" > tail.log
-          TITLE="Upstream sync blocked at ${NEW:0:7}"
+          TITLE="Upstream sync blocked at ${NEW:0:7} ($TAG)"
           {
-            echo "The nightly bump to \`${NEW:0:12}\` stopped at a patch that no longer applies. main is untouched. Whoever owns the patch refreshes it:"
+            echo "The bump to \`${NEW:0:12}\` (the pin of LNPANDY/NX2Apple $TAG) stopped at a patch that no longer applies. main is untouched. Whoever owns the patch refreshes it:"
             echo "run \`tools/engine.py bump --to ${NEW:0:12}\` locally, resolve the conflict in the worktree it names, \`git am --continue\`, then \`tools/engine.py refresh <worktree> --to ${NEW:0:12}\` (patches/README.md)."
             echo
             echo '```'
