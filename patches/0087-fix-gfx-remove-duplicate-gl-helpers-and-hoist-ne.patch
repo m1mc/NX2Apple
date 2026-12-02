@@ -1,0 +1,49 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: m1mc <michaelymg@gmail.com>
+Date: Sun, 29 Nov 2026 11:40:35 -0800
+Subject: [PATCH] fix(gfx): remove duplicate gl helpers and hoist need scope in
+ nvn_mtl
+
+Upstream-Status: fork-only
+Reason: Remove duplicated GL stubs left during rebase and declare need before the color-attachment loop so iOS shell frameworks compile cleanly.
+Issue: none
+
+---
+ dm/gfx/gl/hle_gl.m   | 3 ---
+ dm/gfx/nvn/nvn_mtl.m | 5 +++--
+ 2 files changed, 3 insertions(+), 5 deletions(-)
+
+diff --git a/dm/gfx/gl/hle_gl.m b/dm/gfx/gl/hle_gl.m
+index 4ff17ee..de05aff 100644
+--- a/dm/gfx/gl/hle_gl.m
++++ b/dm/gfx/gl/hle_gl.m
+@@ -3905,11 +3905,8 @@ static void shader_release(GLuint *slot) {   // a program lets go of the shader
+     OLOG("DeleteShader %u%s", sh, s->refs ? " (attached: flagged)" : "");
+     if (s->refs) s->deleted = 1; else shader_free(sh);
+ }
+-GL(glReleaseShaderCompiler, void, void) {}
+ GL(glIsShader, uint32_t, GLuint sh) { return shader_of(sh) != NULL; }
+-GL(glIsProgram, uint32_t, GLuint pr) { return prog_of(pr) != NULL; }
+ GL(glIsTexture, uint32_t, GLuint tex) { return tex_of(tex) != NULL; }
+-GL(glIsFramebuffer, uint32_t, GLuint fb) { return fb_of(fb) != NULL; }
+ GL(glIsRenderbuffer, uint32_t, GLuint rb) { return rb_of(rb) != NULL; }
+ GL(glIsVertexArray, uint32_t, GLuint vao) { return (vao && vao < g_nvaos && g_vaos[vao]) ? 1 : 0; }
+ // One shader per stage: attaching another replaces it (GLES refuses a second one; the shader tables have one stage each), said once: desktop GL would link both. The same
+diff --git a/dm/gfx/nvn/nvn_mtl.m b/dm/gfx/nvn/nvn_mtl.m
+index b67c007..c29ee62 100644
+--- a/dm/gfx/nvn/nvn_mtl.m
++++ b/dm/gfx/nvn/nvn_mtl.m
+@@ -12272,10 +12272,11 @@ static void lo_bind(id<MTLCommandEncoder> en) {
+     // with zero for the second source (blend_zero_src1), since passing SRC1 to Metal with no index(1) output crashes Metal 4's blend compiler (Pokémon Legends: Arceus). A pipeline of
+     // the declared classes with an alpha test only keeps main0's alpha test entry point, which needs no specialization (at_fn)
+     uint32_t targets = 0; for (int i = 0; i < 8; i++) if (k->cfmt[i]) targets |= 1u << i;   // not a merged pass: target i is output i
+-    uint32_t cls = 0; int typed = 0, typed_at = 0, dual_fn = 0;
++    uint32_t cls = 0; int need = 0, typed = 0, typed_at = 0, dual_fn = 0;
+     int dual = !k->logic && fs && !fsfn && fs->rf.color_known && (fs->rf.color_mask & 2) && d.fragmentFunction == fs->fn && pso_reads_src1(k, merged);   // a logic operation takes the place of blending
+     if (fs && !fsfn && d.fragmentFunction == fs->fn) {
+-        int need = dual ? 0 : pso_cls(k, fs, &cls), lo = k->logic && fs->u_logic, du = dual && fs->u_dual;
++        need = dual ? 0 : pso_cls(k, fs, &cls);
++        int lo = k->logic && fs->u_logic, du = dual && fs->u_dual;
+         int at = k->atest && fs->u_alpha && (need || lo || du);
+         id<MTLFunction> tf = need || lo || du ? typed_fn(fs, cls, at, lo, du, targets) : nil;
+         if (tf) { d.fragmentFunction = tf; typed = 1; typed_at = at; dual_fn = du; }
