@@ -1,0 +1,59 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: m1mc <michaelymg@gmail.com>
+Date: Tue, 1 Dec 2026 21:47:28 -0800
+Subject: [PATCH] test(host): align oe region and nro soft-refuse checks with
+ fork behavior
+
+Patch 0083 maps Simplified Chinese to the China region (5) and patch 0084
+soft-refuses online SDK NROs once NROs are loaded; the host tests still
+expected region 4 and a hard refusal.
+
+Upstream-Status: fork-only
+Reason: Host tests expected the HK-TW-KR region for zh-Hans/zh-CN and a hard refusal of online SDK NROs; patches 0083 and 0084 changed both on purpose, so the checks now match.
+Issue: none
+
+---
+ dm/host/tests/t_nro.c | 7 +++++--
+ dm/host/tests/t_oe.c  | 4 ++--
+ 2 files changed, 7 insertions(+), 4 deletions(-)
+
+diff --git a/dm/host/tests/t_nro.c b/dm/host/tests/t_nro.c
+index 9f42969..2621bb3 100644
+--- a/dm/host/tests/t_nro.c
++++ b/dm/host/tests/t_nro.c
+@@ -246,8 +246,11 @@ int main(void) {
+     memcpy(g_refused[0], g_mod[1].sha256, 32); g_nrefused = 1;
+     uint8_t nrr[0x380] = {0}; memcpy(nrr, "NRR0", 4); *(uint32_t *)(nrr + 0x340) = 0x350; *(uint32_t *)(nrr + 0x344) = 1;
+     memcpy(nrr + 0x350, g_mod[1].sha256, 32);
+-    assert(h_ro_RegisterModuleInfo(NULL, nrr) != 0);
+-    assert(h_ro_LoadModule(&handles[0], raw[0], NULL, 32, 1) != 0 && !g_mod[1].loaded);
++    // With NROs loaded, an online SDK is soft-refused (ro_soft_refuse): the NRR and the load succeed, the module stays unloaded and a stub stands in for it
++    assert(h_ro_RegisterModuleInfo(NULL, nrr) == 0);
++    assert(h_ro_LoadModule(&handles[0], raw[0], NULL, 32, 1) == 0 && !g_mod[1].loaded);
++    assert(handles[0].module == (void *)&g_refused_mod && g_refused_loaded);
++    h_ro_UnloadModule(&handles[0]); assert(!g_refused_loaded && !handles[0].module);
+ 
+     // A JIT plugin is loaded alone (hle_jit.c), and a second CreateJitEnvironment after DestroyJitEnvironment loads it again: from its data as rewritten and a zero bss,
+     // relocated against itself only. Start from a module never loaded, as the plugin is.
+diff --git a/dm/host/tests/t_oe.c b/dm/host/tests/t_oe.c
+index 4a1535d..886e703 100644
+--- a/dm/host/tests/t_oe.c
++++ b/dm/host/tests/t_oe.c
+@@ -147,7 +147,7 @@ static void lang_checks(void) {
+     CHECK(write_nacp_flag(nacp, 1u << 2), "lang: write ja-only control.nacp");
+     CHECK(lang_is("ja") && h_oe_GetRegion() == 0, "lang: single non-English language selects ja / Japan");
+     CHECK(write_nacp_flag(nacp, 1u << 14), "lang: write zh-Hans-only control.nacp");
+-    CHECK(lang_is("zh-Hans") && h_oe_GetRegion() == 4, "lang: zh-Hans selects zh-Hans / HK-TW-KR");
++    CHECK(lang_is("zh-Hans") && h_oe_GetRegion() == 5, "lang: zh-Hans selects zh-Hans / China");
+     CHECK(write_nacp_flag(nacp, 1u << 16), "lang: write pl-only control.nacp");
+     CHECK(lang_is("pl") && h_oe_GetRegion() == 2, "lang: bit 16 selects pl");
+     CHECK(write_nacp_flag(nacp, 1u << 17), "lang: write th-only control.nacp");
+@@ -164,7 +164,7 @@ static void lang_checks(void) {
+     setenv("DM_LANG", "", 1);
+     CHECK(lang_is("fr"), "lang: empty DM_LANG falls back to control.nacp");
+     setenv("DM_LANG", "zh-CN", 1);
+-    CHECK(lang_is("zh-CN") && h_oe_GetRegion() == 4, "lang: explicit DM_LANG passes through unchanged over control.nacp");
++    CHECK(lang_is("zh-CN") && h_oe_GetRegion() == 5, "lang: explicit DM_LANG passes through unchanged over control.nacp");
+     unsetenv("DM_LANG"); unsetenv("DM_CONTROL_NACP"); unsetenv("DM_ROMFS");
+     unlink(nacp); unlink(other); rmdir(dir);
+ }
